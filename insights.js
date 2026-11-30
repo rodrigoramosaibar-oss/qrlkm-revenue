@@ -219,6 +219,19 @@ function starHtml(){
   return card('insStar','Posición frente a la competencia (STAR)','Dónde perdemos cuota y dónde hay margen de precio',`<div class="insCtl"><div class="insSeg">${sets.map((q,i)=>`<button class="${i===si?'on':''}" onclick="__INS.set('star','x','${i}')">${esc(q.n)}</button>`).join('')}</div></div><p class="insConc">${concl}</p><div class="insLeg"><span><i class="so"></i>Ocupación (MPI)</span><span><i class="sa"></i>Precio (ARI)</span><span><i class="sr"></i>RevPAR (RGI)</span></div>${svg}<div class="fscroll"><table class="htab insHeat"><thead><tr><th>Índice · ${MS[+ms[last].slice(5,7)-1]}</th>${DN.map(d=>`<th>${d[1]}</th>`).join('')}</tr></thead><tbody>${tr('Ocupación','occ')}${tr('Precio','adr')}${tr('RevPAR','revpar')}</tbody></table></div>${segTxt?`<p class="hnote">${segTxt}.</p>`:''}<p class="hnote">Monthly STAR de ${mk[mk.length-1]}. Por encima de 100 = mejor que el set; verde ≥100, ámbar 90–99, rojo &lt;90.</p>`);
 }
 
+
+/* ================= control: venues F&B = Flash, día a día ================= */
+function fbCheck(){
+  const h=H().days||{},D=DT(),pv=X().parseValue||(x=>Number(x)||0),vs=X().getVenues?X().getVenues():[],Y=(D.config||{}).year,M=+(D.config||{}).month;if(!Y||!M)return null;
+  const bad=[];let fl=0,vn=0;
+  (D.annualDaily||[]).forEach(r=>{if(+r.Mes!==M)return;const k=kk(Y,M,+r['Día']),a=h[k];if(!a||!(a.fb>0))return;const v=sum(vs.map(x=>pv(r[x])||0));fl+=a.fb;vn+=v;if(Math.abs(v-a.fb)>2)bad.push({d:+r['Día'],v,f:a.fb})});
+  return{bad,fl,vn,M};
+}
+function chkHtml(){
+  const c=fbCheck();if(!c||!c.bad.length)return'';
+  const ds=c.bad.map(b=>b.d),rng=ds.length>2&&ds[ds.length-1]-ds[0]===ds.length-1?ds[0]+'–'+ds[ds.length-1]:ds.join(', ');
+  return`<section class="card hcard insCard insWarn" id="insChk"><div class="cardBody"><b>Los venues no cuadran con el Revenue Flash (${MS[c.M-1]}).</b> Días ${rng}: los venues suman ${K(c.vn)} y el Flash ${K(c.fl)} (${SG(c.vn-c.fl)}). ${c.bad.every(b=>b.v===0)?'A esos días les falta el reparto por venue: vuelve a subir el Revenue Flash de cada uno (o el del último día, que reparte los anteriores).':'Revisa esos días en Entrada diaria o vuelve a subir su Flash.'}</div></section>`;
+}
 /* ================= montaje ================= */
 const CSS=`.insCard{margin-bottom:1rem}.insCard .cardBody{padding:1rem 1.2rem}
 .insCtl{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.7rem}.insSeg{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden;flex-wrap:wrap}.insSeg button{border:0;background:transparent;padding:.38rem .8rem;font:inherit;font-size:.76rem;cursor:pointer;color:var(--muted)}.insSeg button.on{background:var(--ink);color:#fff;font-weight:650}
@@ -234,6 +247,7 @@ const CSS=`.insCard{margin-bottom:1rem}.insCard .cardBody{padding:1rem 1.2rem}
 .ev{font-style:normal;font-size:.62rem;font-weight:700;padding:.05rem .35rem;border-radius:999px;white-space:nowrap;display:inline-block}.ev.D{background:var(--ink);color:#fff}.ev.T{background:#8A8678;color:#fff}.ev.P{border:1px dashed var(--muted);color:var(--muted)}.insEvS{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.3rem}
 .insDet{margin-top:.8rem;padding:.8rem;border:1px solid var(--line);border-radius:10px;background:var(--soft)}.insVen{display:flex;flex-wrap:wrap;gap:.35rem;margin:.2rem 0 .6rem}.insEvT td,.insEvT th{font-size:.76rem}
 .insHeat td{text-align:center}.insHeat td small{display:block;font-size:.62rem;color:var(--muted)}.insHeat td.pos{color:var(--pos);font-weight:700}.insHeat td.neg{color:var(--neg);font-weight:700}.insHeat td.warn{color:var(--warn);font-weight:700}
+.insWarn{border:1px solid rgba(194,59,79,.45);background:rgba(194,59,79,.06)}.insWarn .cardBody{font-size:.86rem;line-height:1.5}.insWarn b{color:var(--neg)}
 .insHome{display:grid;grid-template-columns:1.25fr 1fr;gap:1rem}
 @media(max-width:900px){.insHome{grid-template-columns:1fr}.insWf{grid-template-columns:42% 1fr 74px;gap:.4rem}.insDay{min-height:60px;padding:.2rem .25rem}.insDay b{font-size:.78rem}.insDay i{font-size:.6rem}.insDay .ev{font-size:.55rem;padding:0 .2rem}.insDay u{font-size:.66rem}}`;
 function css(){if(!document.getElementById('insCss')){const s=document.createElement('style');s.id='insCss';s.textContent=CSS;document.head.appendChild(s)}}
@@ -250,11 +264,11 @@ function mount(){
     else if(v==='rsv'){place(g('rsv'),'insRsvW',otb60Html(),'top')}
     else if(v==='fz'){place(g('fz'),'insFzW',calHtml()+relHtml(),'top')}
     else if(v==='rooms'){place(g('rooms'),'insStarW',starHtml(),'end')}
-    else if(v==='dash'){if((DT().dashboardMode||'month')!=='ytd')place(g('dash'),'insVenW',venHtml(),'end');else{const o=g('insVenW');if(o)o.remove()}}
+    else if(v==='dash'){place(g('dash'),'insChkW',chkHtml(),'top');if((DT().dashboardMode||'month')!=='ytd')place(g('dash'),'insVenW',venHtml(),'end');else{const o=g('insVenW');if(o)o.remove()}}
     else if(v==='forecast'){place(g('forecast'),'insBqW',bqHtml(),'top')}
   }catch(e){console.warn('INS',e)}
 }
 root.__INS={after(){setTimeout(mount,0)},mount,
   set(grp,k,val){if(grp==='star')ST.star=+val;else ST[grp][k]=val;mount()},
-  day(k){ST.cal=ST.cal===k?null:k;mount()},v:2};
+  day(k){ST.cal=ST.cal===k?null:k;mount()},fbCheck,v:3};
 })(window);

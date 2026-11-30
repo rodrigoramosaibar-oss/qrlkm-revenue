@@ -47,7 +47,7 @@ window.grcHandle=async function(file){
   const {gxRead,gxSheetNames,$f,ghConfigured,HOT}=window.__GX;
   const body=$f('flashBody');body.innerHTML='<p class="fp">Leyendo «'+esc(file.name)+'»…</p>';
   try{
-    const names=await gxSheetNames(file),g=await gxRead(file,40),R=grcParse(g,names);
+    const names=await gxSheetNames(file),g=await gxRead(file,40),R=grcParse(g,names);if(file.lastModified){const d=new Date(file.lastModified);R.asof=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
     R.src=file.name;GRC_ST=R;const T=totals(R.groups),ms=Object.keys(T).sort();
     const tot=s=>ms.reduce((a,m)=>a+T[m][s][0],0),had=HOT.grc;
     const li=[`<li class="ok">✓ <b>GRC de Opera</b> con fecha ${R.asof.slice(8)}/${R.asof.slice(5,7)}/${R.asof.slice(0,4)} · ${R.groups.length} grupos · ${ms[0].slice(5)}/${ms[0].slice(0,4)} → ${ms[ms.length-1].slice(5)}/${ms[ms.length-1].slice(0,4)}</li>`,

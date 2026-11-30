@@ -932,7 +932,7 @@ body.skin-glass.pal-kimpton.mode-light:not(.mobHome) .main{padding-bottom:104px}
 <div id="rooms" class="view"></div>
 <div id="otb" class="view"></div><div id="rsv" class="view"></div>
 <div id="wx" class="view"></div>
-<div id="pu" class="view"></div><div id="fz" class="view"></div><div id="m2" class="view"></div><div id="dq" class="view"></div><script src="insights.js?v=2"></script><script src="fz3.js?v=3"></script><script src="motor2.js?v=3"></script><script src="grc.js?v=2"></script><script src="datos.js?v=2"></script><script src="nuevos.js?v=1"></script>
+<div id="pu" class="view"></div><div id="fz" class="view"></div><div id="m2" class="view"></div><div id="dq" class="view"></div><script src="insights.js?v=3"></script><script src="fz3.js?v=3"></script><script src="motor2.js?v=3"></script><script src="grc.js?v=2"></script><script src="datos.js?v=3"></script><script src="nuevos.js?v=1"></script>
 <div id="entry" class="view" data-edit><div class="entry">
 <section class="formPanel"><h2>Entrada diaria</h2><p class="small" style="margin-bottom:.9rem">Carga el revenue por venue. Puedes sumar importes con +, por ejemplo 120+35,50+18.</p><div class="formGrid" id="dailyForm"></div><div class="totalLine"><span>Total día</span><b id="formTotal">0,00K€</b></div><label style="display:block;margin:.9rem 0 .3rem;font-size:.8rem;color:var(--muted)">Comentario del día (notas de turno, incidencias)</label><textarea id="dayCommentBox" style="width:100%;min-height:5rem" placeholder="Qué pasó hoy: eventos, clima, incidencias…" onchange="saveDayComment(this.value)"></textarea><button class="btn primary wide" onclick="saveDay()">Guardar día y recalcular</button>
 <details class="paste"><summary>Pegar varios días desde Excel</summary><p class="small" style="margin:.4rem 0 .6rem">Una fila por día: <code>Día, Venue1, Venue2, ...</code> separados por tabulador o punto y coma, en el orden de las columnas de la tabla.</p><textarea id="pasteArea" placeholder="1&#9;2649,55&#9;651,13&#9;949,98"></textarea><button class="btn primary wide" style="margin-top:.6rem" onclick="importPaste()">Importar filas pegadas</button><div class="small" id="pasteResult" style="margin-top:.5rem"></div></details>
@@ -985,7 +985,17 @@ const IS_OWNER=!!PUB&&['Rodrigo Ramos','Admin'].includes(PUB.name);const OWN_VIE
 const months=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const weekdaysShort=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
 let DATA=JSON.parse(JSON.stringify(INIT));
-if(IS_EDITOR){try{const L=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');if(L&&L.annualDaily&&(L.lastSaved||'')>(INIT.lastSaved||''))DATA=L}catch(e){console.warn(e)}}
+if(IS_EDITOR){try{const L=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');if(L&&L.annualDaily&&(L.lastSaved||'')>(INIT.lastSaved||'')){if((L.lastPublishedAt||'')>=(INIT.lastPublishedAt||INIT.lastSaved||''))DATA=L;else mergeDaily(DATA,L)}}catch(e){console.warn(e)}}
+function mergeDaily(T,S){ // combina por día: gana la carga de Flash más reciente de cada día (nunca se pisa un día cargado por otra persona)
+  if(!S||!S.annualDaily||!T||!T.annualDaily)return 0;const Y=(T.config&&T.config.year)||(S.config&&S.config.year),key=r=>Y+'-'+String(r.Mes).padStart(2,'0')+'-'+String(r['Día']).padStart(2,'0');
+  const at=(X,d)=>{const L=X.flashLoads||[],l=L.find(x=>x.d===d);if(l)return l.at||'';if((X.flashEst||[]).includes(d)){let t='';L.forEach(x=>{if(x.d>d&&x.d.slice(0,7)===d.slice(0,7)&&(!t||x.d<t.d))t=x});return t?t.at||'':''}return''};
+  let n=0;S.annualDaily.forEach(sr=>{const d=key(sr),ts=at(S,d);if(!ts||ts<=at(T,d))return;const tr=T.annualDaily.find(r=>+r.Mes===+sr.Mes&&+r['Día']===+sr['Día']);if(!tr)return;
+    (T.venues||[]).concat(['Total día']).forEach(v=>{if(v in sr)tr[v]=sr[v]});
+    T.flashLoads=(T.flashLoads||[]).filter(x=>x.d!==d).concat((S.flashLoads||[]).filter(x=>x.d===d));T.flashEst=(T.flashEst||[]).filter(x=>x!==d);if((S.flashEst||[]).includes(d))T.flashEst.push(d);n++});
+  ['dailyComments','venueComments'].forEach(k=>{if(S[k])T[k]=Object.assign({},S[k],T[k]||{})});
+  return n;
+}
+
 window.DATA=DATA;
 const sigOf=S=>JSON.stringify([(S.annualDaily||[]).map(r=>[r.Fecha].concat((S.venues||[]).map(v=>Number(r[v]||0)))),Object.entries(S.monthlyObjectives||{}).filter(e=>e[1]&&Object.keys(e[1]).length),S.venues,S.lyMonthly||{},S.dailyComments||{},S.venueComments||{}]);
 const contentSig=()=>sigOf(DATA);
@@ -1904,12 +1914,9 @@ async function ghPublish(){
   const api='https://api.github.com/repos/'+s.repo+'/contents/data.enc.json',H={Authorization:'Bearer '+tok,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
   toast('Publicando para todos…',20000);
   try{
-    const getSha=async()=>{const g=await fetch(api+'?t='+Date.now(),{headers:H,cache:'no-store'});if(g.status===404)return {};if(!g.ok)throw new Error('GitHub '+g.status);const j=await g.json();let upd='';try{const p=JSON.parse(new TextDecoder().decode(_u8(j.content.replace(/\n/g,''))));upd=p.updated||''}catch(e){}return {sha:j.sha,upd}};
+    const getSha=async()=>{const g=await fetch(api+'?t='+Date.now(),{headers:H,cache:'no-store'});if(g.status===404)return {};if(!g.ok)throw new Error('GitHub '+g.status);const j=await g.json();let upd='',p=null;try{p=JSON.parse(new TextDecoder().decode(_u8(j.content.replace(/\n/g,''))));upd=p.updated||''}catch(e){}return {sha:j.sha,upd,p}};
     let cur=await getSha();
-    const known=(PUB&&PUB.updated)||'';
-    if(cur.upd&&known&&cur.upd>known&&!(DATA.lastPublishedAt&&cur.upd<=DATA.lastPublishedAt)){
-      if(!confirm('Otra persona ha publicado datos más recientes ('+new Date(cur.upd).toLocaleString('es-ES')+') que los que tú cargaste al entrar. Si sigues, se sustituyen por los tuyos. ¿Publicar igualmente?')){toast('Publicación cancelada.');return false}
-    }
+    if(cur.p&&cur.upd&&cur.upd!==(DATA.lastPublishedAt||'')){try{const R=await Crypto44.decryptData(window.__DEK,cur.p);const n=mergeDaily(DATA,R);if(n)toast('Se han combinado '+n+' día(s) publicados por otra persona.',5000)}catch(e){console.warn('merge',e)}}
     setCurrentMonthObjectives();
     const now=new Date().toISOString();DATA.lastSaved=now;DATA.lastPublishedAt=now;
     const out=await Crypto44.encryptData(window.__DEK,JSON.stringify(DATA));out.updated=now;
@@ -3319,17 +3326,28 @@ async function hFaImport(fa){ // guarda el archivo de forecasts en los datos cif
   if(!HOT_EDIT||!fa||!fa.m)return false;
   HOT.fa=fa;HST.dirty=true;await hotDraftSave();return hotelPublish();
 }
+function hotMerge(T,S){ // combina con lo publicado por otra persona: días y cargas más recientes, sin perder nada
+  if(!S||!S.days||!T||!T.days)return 0;let n=0;
+  const la=(X,k)=>{let t='';(X.loads||[]).forEach(l=>{const w=String(l.what||'');if(/Flash/.test(w)&&w.indexOf(k)>=0&&(l.at||'')>t)t=l.at});return t};
+  Object.keys(S.days).forEach(k=>{if(!T.days[k]||la(S,k)>la(T,k)){T.days[k]=S.days[k];n++}});
+  const seen=new Set((T.loads||[]).map(l=>(l.at||'')+(l.what||'')));T.loads=(T.loads||[]).concat((S.loads||[]).filter(l=>!seen.has((l.at||'')+(l.what||'')))).sort((a,b)=>(a.at||'')<(b.at||'')?-1:1).slice(-300);
+  if(S.fzl&&S.fzl.snaps){T.fzl=T.fzl||{};T.fzl.snaps=Object.assign({},S.fzl.snaps,T.fzl.snaps||{})}
+  const st=o=>(o&&(o.asof||o.upd||o.key))||'';
+  ['pu','rs','grc','wx','ptdRef','rf'].forEach(k=>{if(S[k]&&st(S[k])>st(T[k])){T[k]=S[k];n++}});
+  if(S.ref){T.ref=T.ref||{};['gp','ev'].forEach(k=>{if(S.ref[k]&&st(S.ref[k])>st(T.ref[k])){T.ref[k]=S.ref[k];n++}})}
+  return n;
+}
 async function hotelPublish(){
   if(!HOT_EDIT||!HST.dirty)return true;
   try{if(HOT.fzl&&HOT.fzl.snaps)delete HOT.fzl.snaps[wxToday()];fzLearn2(fzRun())}catch(e){console.warn('fz snap',e)}
   const now=new Date().toISOString(),prevUpd=HOT.updated;HOT.updated=now;
-  const out=await Crypto44.encryptData(window.__DEKH,JSON.stringify(HOT));out.updated=now;
+  let out=await Crypto44.encryptData(window.__DEKH,JSON.stringify(HOT));out.updated=now;
   if(ghConfigured()){
     const s=ghStored(),tok=await ghToken(),api='https://api.github.com/repos/'+s.repo+'/contents/hotel.enc.json',Hd={Authorization:'Bearer '+tok,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
     try{
-      const getSha=async()=>{const g=await fetch(api+'?t='+Date.now(),{headers:Hd,cache:'no-store'});if(g.status===404)return{};if(!g.ok)throw new Error('GitHub '+g.status);const j=await g.json();let upd='';try{upd=JSON.parse(new TextDecoder().decode(_u8(j.content.replace(/\n/g,'')))).updated||''}catch(e){}return{sha:j.sha,upd}};
+      const getSha=async()=>{const g=await fetch(api+'?t='+Date.now(),{headers:Hd,cache:'no-store'});if(g.status===404)return{};if(!g.ok)throw new Error('GitHub '+g.status);const j=await g.json();let upd='',p=null;try{p=JSON.parse(new TextDecoder().decode(_u8(j.content.replace(/\n/g,''))));upd=p.updated||''}catch(e){}return{sha:j.sha,upd,p}};
       let cur=await getSha();
-      if(cur.upd&&prevUpd&&cur.upd>prevUpd&&!confirm('Otra persona ha publicado datos del hotel más recientes ('+new Date(cur.upd).toLocaleString('es-ES')+'). Si sigues se sustituyen por los tuyos. ¿Publicar igualmente?')){HOT.updated=prevUpd;toast('Publicación del hotel cancelada.');return false}
+      if(cur.p&&cur.upd&&prevUpd&&cur.upd>prevUpd){try{const R=await Crypto44.decryptData(window.__DEKH,cur.p);const n=hotMerge(HOT,R);HOT.updated=now;out=await Crypto44.encryptData(window.__DEKH,JSON.stringify(HOT));out.updated=now;if(n)toast('Se han combinado los datos del hotel publicados por otra persona.',5000)}catch(e){console.warn('hot merge',e)}}
       const content=_b64(new TextEncoder().encode(JSON.stringify(out)));
       const put=sha=>fetch(api,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},Hd),body:JSON.stringify({message:'Hotel '+now.slice(0,16).replace('T',' ')+' · '+PUB.name,content,sha})});
       let r=await put(cur.sha);if(r.status===409||r.status===422){cur=await getSha();r=await put(cur.sha)}

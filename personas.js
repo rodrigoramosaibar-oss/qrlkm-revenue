@@ -130,16 +130,16 @@
     };
     var estimados = DB.emp.filter(function (x) { return String(x.origen).indexOf('Estimado') === 0; }).length;
 
-    el.innerHTML = tarjetaPL() +
-      '<div class="pc"><h3>Año ' + S.y + ' por meses</h3><div class="pa" style="margin:0 0 .7rem"><select id="p_k">' +
-      [['total', 'Coste total de personal (€)'], ['salario', 'Payroll, salario bruto (€)'], ['social', 'Coste social (€)'], ['fte', 'FTE']].map(function (o) {
+    el.innerHTML = tarjetaCoste() + tarjetaPL() +
+      '<div class="pc"><h3>Estimación (Manning) · ' + S.y + ' por meses</h3><div class="pa" style="margin:0 0 .7rem"><select id="p_k">' +
+      [['total', 'Coste de personal estimado (€)'], ['salario', 'Salario bruto estimado (€)'], ['social', 'Coste social estimado (€)'], ['fte', 'FTE contratado']].map(function (o) {
         return '<option value="' + o[0] + '"' + (o[0] === S.k ? ' selected' : '') + '>' + o[1] + '</option>';
       }).join('') + '</select></div><div class="pw"><table><tr><th>Departamento</th>' +
       MESES.map(function (n) { return '<th class="n">' + n.slice(0, 3) + '</th>'; }).join('') + '<th class="n">' + (S.k === 'fte' ? 'Media' : 'Año') + '</th></tr>' +
       (A.filas.length ? A.filas.map(filaA).join('') + filaA(A.tot) : '<tr><td colspan="14">Sin datos. Carga tu archivo con «Restaurar copia», al final de la página.</td></tr>') +
       '</table></div>' + (estimados ? '<p class="err">' + estimados + ' de ' + DB.emp.length + ' registros tienen salario estimado.</p>' : '') + '</div>' +
 
-      '<div class="pc"><h3>Payroll y FTE del mes</h3><div class="pa" style="margin:0 0 .7rem">' +
+      '<div class="pc"><h3>Estimación (Manning) · payroll y FTE del mes</h3><div class="pa" style="margin:0 0 .7rem">' +
       '<select id="p_m">' + MESES.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === S.m ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select>' +
       '<input id="p_y" type="number" min="2025" max="2035" value="' + S.y + '" style="width:6rem">' +
       '<label style="flex-direction:row;align-items:center">Coste social % <input id="p_ss" type="number" min="0" max="60" step="0.1" value="' + DB.ss + '" style="width:5rem"></label></div>' +
@@ -171,8 +171,33 @@
       '<p class="nota">Solo se guarda en este navegador y no se publica. Usa datos ficticios o códigos hasta tener la autorización de IT y protección de datos.</p></div>';
     enlaza(el);
   }
+  function plActual() {
+    var p = window.QRPL && window.QRPL.paraPersonas();
+    return p && plValido(p) ? p : DB.pl;
+  }
+  // Coste de personal F&B: manda el P&L; la estimación solo cubre los meses sin cierre.
+  function tarjetaCoste() {
+    var p = plActual();
+    if (!p || !plValido(p)) return '';
+    var n = p.total.length, celdas = [], tipo = [], real = 0, est = 0;
+    for (var m = 0; m < 12; m++) {
+      var v = 0;
+      if (m < n) { v = p.total[m]; real += v; tipo.push('Real P&L'); }
+      else {
+        DB.emp.forEach(function (e) { if (bloque(e.depto)) v += calcula(e, p.anio, m + 1, DB.ss).total; });
+        est += v; tipo.push('Estimación');
+      }
+      celdas.push(v);
+    }
+    var ent = function (v) { return Math.round(v).toLocaleString('es-ES', { useGrouping: 'always' }); };
+    return '<div class="pc"><h3>Coste de personal F&amp;B ' + esc(p.anio) + '</h3><div class="pw"><table><tr><th></th>' +
+      MESES.map(function (x) { return '<th class="n">' + x.slice(0, 3) + '</th>'; }).join('') + '</tr><tr><td>Origen</td>' +
+      tipo.map(function (x) { return '<td class="n">' + x + '</td>'; }).join('') + '</tr><tr><td><b>Coste (€)</b></td>' +
+      celdas.map(function (v) { return '<td class="n"><b>' + ent(v) + '</b></td>'; }).join('') + '</tr></table></div>' +
+      '<p class="nota">Real P&amp;L acumulado: <b>' + ent(real) + ' €</b>.' + (n < 12 ? ' Estimación pendiente de cierre: ' + ent(est) + ' € (sin ajustar; en los meses cerrados se ha quedado por debajo del real en la mayoría).' : '') + ' Sin comedor de personal.</p></div>';
+  }
   function tarjetaPL() {
-    var p = DB.pl;
+    var p = plActual();
     if (!p || !plValido(p)) return '';
     var X = puente(DB.emp, p, DB.ss), n = p.total.length;
     var t = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };

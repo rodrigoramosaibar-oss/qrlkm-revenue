@@ -53,6 +53,30 @@
     };
     return { filas: Object.keys(G).sort().map(function (n) { return cierra(n, G[n]); }), tot: cierra('Total', tot) };
   }
+  // Estimación frente a P&L oficial. El comedor de personal queda fuera: el P&L no lo incluye en F&B.
+  var BLOQUES = ['Cocina', 'Office', 'Sala'];
+  function bloque(d) { return d === 'Cocina' ? 'Cocina' : d === 'Office (stewarding)' ? 'Office' : d === 'Comedor de personal' ? null : 'Sala'; }
+  function puente(lista, pl, ss) {
+    var n = pl.total.length, cero = function () { var a = [], i; for (i = 0; i < n; i++) a[i] = 0; return a; };
+    var sal = { Cocina: cero(), Office: cero(), Sala: cero() }, fte = { Cocina: cero(), Office: cero(), Sala: cero() };
+    lista.forEach(function (e) {
+      var b = bloque(e.depto);
+      if (!b) return;
+      for (var m = 0; m < n; m++) { var c = calcula(e, pl.anio, m + 1, ss); sal[b][m] += c.salario; fte[b][m] += c.fte; }
+    });
+    var suma = cero().map(function (_, m) { return sal.Cocina[m] + sal.Office[m] + sal.Sala[m]; });
+    var app = suma.map(function (v) { return v * (1 + ss / 100); });
+    var lineas = BLOQUES.map(function (b) { return ['Salarios ' + b.toLowerCase(), pl.sal[b].map(function (v, m) { return v - sal[b][m]; })]; });
+    lineas.push(['Seguridad Social', pl.ss.map(function (v, m) { return v - suma[m] * ss / 100; })]);
+    return { app: app, dif: pl.total.map(function (v, m) { return v - app[m]; }), lineas: lineas.concat(pl.otros), fte: fte };
+  }
+  function plValido(p) {
+    var arr = function (a) { return Array.isArray(a) && a.length === p.total.length && a.every(function (v) { return typeof v === 'number' && isFinite(v); }); };
+    try {
+      return Array.isArray(p.total) && p.total.length > 0 && p.total.length <= 12 && [p.total, p.budget, p.ing, p.ingBud, p.ss].every(arr) &&
+        BLOQUES.every(function (b) { return arr(p.sal[b]) && arr(p.fte[b]); }) && p.otros.every(function (o) { return arr(o[1]); }) && Array.isArray(p.reparto);
+    } catch (e) { return false; }
+  }
   function valida(e) {
     var f = [];
     if (!String(e.nombre || '').trim()) f.push('nombre o código');
@@ -63,7 +87,7 @@
     if (e.baja && e.alta && e.baja < e.alta) f.push('la baja no puede ser anterior al alta');
     return f;
   }
-  if (typeof module !== 'undefined') { module.exports = { diasActivos: diasActivos, calcula: calcula, resumen: resumen, anual: anual, valida: valida }; return; }
+  if (typeof module !== 'undefined') { module.exports = { diasActivos: diasActivos, calcula: calcula, resumen: resumen, anual: anual, puente: puente, plValido: plValido, valida: valida }; return; }
 
   /* ---------- estado ---------- */
   var hoy = new Date(), S = { y: hoy.getFullYear(), m: hoy.getMonth() + 1, edit: null, k: 'total' };
@@ -106,7 +130,7 @@
     };
     var estimados = DB.emp.filter(function (x) { return String(x.origen).indexOf('Estimado') === 0; }).length;
 
-    el.innerHTML =
+    el.innerHTML = tarjetaPL() +
       '<div class="pc"><h3>Año ' + S.y + ' por meses</h3><div class="pa" style="margin:0 0 .7rem"><select id="p_k">' +
       [['total', 'Coste total de personal (€)'], ['salario', 'Payroll, salario bruto (€)'], ['social', 'Coste social (€)'], ['fte', 'FTE']].map(function (o) {
         return '<option value="' + o[0] + '"' + (o[0] === S.k ? ' selected' : '') + '>' + o[1] + '</option>';
@@ -147,6 +171,32 @@
       '<p class="nota">Solo se guarda en este navegador y no se publica. Usa datos ficticios o códigos hasta tener la autorización de IT y protección de datos.</p></div>';
     enlaza(el);
   }
+  function tarjetaPL() {
+    var p = DB.pl;
+    if (!p || !plValido(p)) return '';
+    var X = puente(DB.emp, p, DB.ss), n = p.total.length;
+    var t = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
+    var ent = function (v) { return Math.round(v).toLocaleString('es-ES', { useGrouping: 'always' }); };
+    var uno = function (v) { return v.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); };
+    var pct = function (a, b) { return b ? uno(a / b * 100) + '%' : '–'; };
+    var cab = function (ult) { return '<tr><th>Concepto</th>' + MESES.slice(0, n).map(function (m) { return '<th class="n">' + m.slice(0, 3) + '</th>'; }).join('') + '<th class="n">' + ult + '</th></tr>'; };
+    var tr = function (nombre, celdas, fuerte) { var c = celdas.map(function (v) { return '<td class="n">' + v + '</td>'; }).join(''); return '<tr><td>' + (fuerte ? '<b>' + esc(nombre) + '</b>' : esc(nombre)) + '</td>' + c + '</tr>'; };
+    var eurf = function (nombre, a, f) { return tr(nombre, a.concat(t(a)).map(ent), f); };
+    var ratio = function (nombre, a, b) { return tr(nombre, a.map(function (v, m) { return pct(v, b[m]); }).concat(pct(t(a), t(b)))); };
+    return '<div class="pc"><h3>Real oficial frente a estimación · ' + esc(p.anio) + '</h3><div class="pw"><table>' + cab('Total') +
+      eurf('Real P&L', p.total, true) + eurf('Estimación de la app', X.app) + eurf('Diferencia (P&L − app)', X.dif, true) +
+      ratio('Diferencia sobre P&L', X.dif, p.total) + eurf('Budget', p.budget) + eurf('Real − budget', p.total.map(function (v, m) { return v - p.budget[m]; })) +
+      ratio('Coste laboral / ingresos F&B, real', p.total, p.ing) + ratio('Coste laboral / ingresos F&B, budget', p.budget, p.ingBud) +
+      '</table></div><p class="nota">' + esc(p.fuente) + '. Euros. Sin comedor de personal.</p></div>' +
+      '<div class="pc"><h3>De dónde sale la diferencia (P&L − app, €)</h3><div class="pw"><table>' + cab('Total') +
+      X.lineas.map(function (l) { return eurf(l[0], l[1]); }).join('') + eurf('Total diferencia', X.dif, true) + '</table></div></div>' +
+      '<div class="pc"><h3>FTE: contratados (app) y por horas (P&L)</h3><div class="pw"><table>' + cab('Media') +
+      BLOQUES.map(function (b) {
+        return tr(b + ' app', X.fte[b].concat(t(X.fte[b]) / n).map(uno)) + tr(b + ' P&L', p.fte[b].concat(t(p.fte[b]) / n).map(uno));
+      }).join('') + '</table></div><p class="nota">No miden lo mismo: contratados frente a horas registradas.</p></div>' +
+      '<div class="pc"><h3>Reparto de salarios de cocina y office por venue (€)</h3><div class="pw"><table><tr><th>Venue</th><th class="n">Imputado P&L</th><th class="n">Por ingresos de comida</th><th class="n">Diferencia</th></tr>' +
+      p.reparto.map(function (r) { return tr(r[0], [ent(r[1]), ent(r[2]), ent(r[2] - r[1])]); }).join('') + '</table></div></div>';
+  }
   function val(id) { return document.getElementById('p_' + id).value; }
   function enlaza(el) {
     var on = function (id, ev, fn) { var n = document.getElementById('p_' + id); if (n) n.addEventListener(ev, fn); };
@@ -183,7 +233,8 @@
         var d = JSON.parse(t);
         if (!d || !Array.isArray(d.emp) || d.emp.some(function (x) { return !x || !x.id || valida(x).length; })) throw new Error('formato');
         if (!confirm('Se sustituirá la plantilla actual por la copia (' + d.emp.length + ' registros).')) return;
-        DB = { ss: +d.ss || 32, emp: d.emp }; guarda(); render();
+        if (d.pl && !plValido(d.pl)) throw new Error('formato');
+        DB = { ss: +d.ss || 32, emp: d.emp, pl: d.pl || DB.pl }; guarda(); render();
       }).catch(function () { alert('El archivo no es una copia válida de Personas.'); });
     });
   }

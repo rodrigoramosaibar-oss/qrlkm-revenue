@@ -35,6 +35,24 @@
     });
     return { filas: Object.keys(T).sort().map(function (k) { return T[k]; }), tot: tot };
   }
+  // Vista anual: un valor por departamento y mes. FTE = media del año; importes = suma.
+  function anual(lista, y, ss, k) {
+    var G = {}, tot = [], i;
+    for (i = 0; i < 12; i++) tot[i] = 0;
+    lista.forEach(function (e) {
+      for (var m = 1; m <= 12; m++) {
+        var c = calcula(e, y, m, ss);
+        if (!c.dias) continue;
+        var g = G[e.depto] || (G[e.depto] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        g[m - 1] += c[k]; tot[m - 1] += c[k];
+      }
+    });
+    var cierra = function (nombre, v) {
+      var s = v.reduce(function (a, b) { return a + b; }, 0);
+      return { depto: nombre, meses: v, anio: k === 'fte' ? s / 12 : s };
+    };
+    return { filas: Object.keys(G).sort().map(function (n) { return cierra(n, G[n]); }), tot: cierra('Total', tot) };
+  }
   function valida(e) {
     var f = [];
     if (!String(e.nombre || '').trim()) f.push('nombre o código');
@@ -45,10 +63,10 @@
     if (e.baja && e.alta && e.baja < e.alta) f.push('la baja no puede ser anterior al alta');
     return f;
   }
-  if (typeof module !== 'undefined') { module.exports = { diasActivos: diasActivos, calcula: calcula, resumen: resumen, valida: valida }; return; }
+  if (typeof module !== 'undefined') { module.exports = { diasActivos: diasActivos, calcula: calcula, resumen: resumen, anual: anual, valida: valida }; return; }
 
   /* ---------- estado ---------- */
-  var hoy = new Date(), S = { y: hoy.getFullYear(), m: hoy.getMonth() + 1, edit: null };
+  var hoy = new Date(), S = { y: hoy.getFullYear(), m: hoy.getMonth() + 1, edit: null, k: 'total' };
   function carga() {
     try { var d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (d && Array.isArray(d.emp)) return d; } catch (e) { }
     return { ss: 32, emp: [] };
@@ -81,7 +99,22 @@
       return '<tr><td>' + nombre + '</td><td>' + ceco + '</td><td class="n">' + g.personas + '</td><td class="n">' + dec(g.fte) +
         '</td><td class="n">' + eur(g.salario) + '</td><td class="n">' + eur(g.social) + '</td><td class="n">' + eur(g.total) + '</td></tr>';
     };
+    var A = anual(DB.emp, S.y, DB.ss, S.k);
+    var num = function (v) { return S.k === 'fte' ? v.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : Math.round(v).toLocaleString('es-ES', { useGrouping: 'always' }); };
+    var filaA = function (f) {
+      return '<tr><td>' + esc(f.depto) + '</td>' + f.meses.concat(f.anio).map(function (v) { return '<td class="n">' + num(v) + '</td>'; }).join('') + '</tr>';
+    };
+    var estimados = DB.emp.filter(function (x) { return String(x.origen).indexOf('Estimado') === 0; }).length;
+
     el.innerHTML =
+      '<div class="pc"><h3>Año ' + S.y + ' por meses</h3><div class="pa" style="margin:0 0 .7rem"><select id="p_k">' +
+      [['total', 'Coste total de personal (€)'], ['salario', 'Payroll, salario bruto (€)'], ['social', 'Coste social (€)'], ['fte', 'FTE']].map(function (o) {
+        return '<option value="' + o[0] + '"' + (o[0] === S.k ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select></div><div class="pw"><table><tr><th>Departamento</th>' +
+      MESES.map(function (n) { return '<th class="n">' + n.slice(0, 3) + '</th>'; }).join('') + '<th class="n">' + (S.k === 'fte' ? 'Media' : 'Año') + '</th></tr>' +
+      (A.filas.length ? A.filas.map(filaA).join('') + filaA(A.tot) : '<tr><td colspan="14">Sin datos. Carga tu archivo con «Restaurar copia», al final de la página.</td></tr>') +
+      '</table></div>' + (estimados ? '<p class="err">' + estimados + ' de ' + DB.emp.length + ' registros tienen salario estimado.</p>' : '') + '</div>' +
+
       '<div class="pc"><h3>Payroll y FTE del mes</h3><div class="pa" style="margin:0 0 .7rem">' +
       '<select id="p_m">' + MESES.map(function (n, i) { return '<option value="' + (i + 1) + '"' + (i + 1 === S.m ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select>' +
       '<input id="p_y" type="number" min="2025" max="2035" value="' + S.y + '" style="width:6rem">' +
@@ -96,7 +129,7 @@
       campo('Departamento / venue', 'depto', 'text', e.depto || '') +
       campo('CECO', 'ceco', 'text', e.ceco || '') +
       '<label>Contrato<select id="p_contrato">' + opts(CONTRATOS, e.contrato) + '</select></label>' +
-      '<label>Salario<select id="p_origen">' + opts(['Convenio', 'Pactado'], e.origen) + '</select></label>' +
+      '<label>Salario<select id="p_origen">' + opts(['Convenio', 'Pactado'].concat(e.origen && ['Convenio', 'Pactado'].indexOf(e.origen) < 0 ? [e.origen] : []), e.origen) + '</select></label>' +
       campo('Bruto anual (€, pagas incluidas, a su jornada)', 'bruto', 'number', e.bruto || '', 'min="0" step="0.01"') +
       campo('Jornada %', 'jornada', 'number', e.jornada, 'min="1" max="100"') +
       campo('Fecha de alta', 'alta', 'date', e.alta || '') +
@@ -117,6 +150,7 @@
   function val(id) { return document.getElementById('p_' + id).value; }
   function enlaza(el) {
     var on = function (id, ev, fn) { var n = document.getElementById('p_' + id); if (n) n.addEventListener(ev, fn); };
+    on('k', 'change', function () { S.k = val('k'); render(); });
     on('m', 'change', function () { S.m = +val('m'); render(); });
     on('y', 'change', function () { S.y = +val('y') || S.y; render(); });
     on('ss', 'change', function () { var v = +val('ss'); if (v >= 0 && v <= 60) { DB.ss = v; guarda(); } render(); });

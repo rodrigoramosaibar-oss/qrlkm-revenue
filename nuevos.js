@@ -71,27 +71,27 @@ function nvParseRoomsFlash(pages){
   return F;
 }
 function nvCheckRoomsFlash(F){
-  const ck=[],add=(txt,a,b,tol)=>ck.push({txt,a,b,ok:isFinite(a)&&isFinite(b)&&Math.abs(a-b)<=(tol==null?1:tol)});
+  const ck=[],add=(txt,a,b,tol,eur)=>ck.push(Object.assign({txt,a,b,ok:isFinite(a)&&isFinite(b)&&Math.abs(a-b)<=(tol==null?1:tol)},eur?{hard:false,eur:true}:{}));   // eur: cuadre de importes → si no coincide avisa pero no bloquea (se guarda el total del informe)
   const th=F.tot['Total Hotel'],tm=F.tot['Total Market Segments'],ti=F.tot['Total Individual Segments'],tg=F.tot['Total Group Segments'];
   if(!th||!tm||!ti||!tg){ck.push({txt:'Faltan los totales del informe',a:0,b:1,ok:false});return ck}
   const sum=(f,blk,idx)=>Object.keys(F.seg).filter(f).reduce((s,k)=>s+F.seg[k][blk][idx],0);
   const isG=k=>/Meeting|Incentive|Trade Fair|Tour Series|Leisure Group|Govt \/ Dipl \/ Military Group|Association/.test(k);
   const isBase=k=>/Airline Crew/.test(k);
   const isI=k=>!isG(k)&&!isBase(k)&&!/Complimentary/.test(k);
-  add('Segmentos individuales: suma de líneas = total (revenue hoy)',sum(isI,'t',0),ti.t[0]);
-  add('Segmentos de grupo: suma de líneas = total (revenue hoy)',sum(isG,'t',0),tg.t[0]);
-  add('Individuales: suma de líneas = total (revenue acumulado)',sum(isI,'p',0),ti.p[0]);
-  add('Grupos: suma de líneas = total (revenue acumulado)',sum(isG,'p',0),tg.p[0]);
-  add('Individuales + Grupos = Total Market Segments (hoy)',ti.t[0]+tg.t[0]+(F.tot['Total Base Segments']?F.tot['Total Base Segments'].t[0]:0),tm.t[0],1.5);
-  add('Individuales + Grupos = Total Market Segments (acumulado)',ti.p[0]+tg.p[0]+(F.tot['Total Base Segments']?F.tot['Total Base Segments'].p[0]:0),tm.p[0],1.5);
+  add('Segmentos individuales: suma de líneas = total (revenue hoy)',sum(isI,'t',0),ti.t[0],1,true);
+  add('Segmentos de grupo: suma de líneas = total (revenue hoy)',sum(isG,'t',0),tg.t[0],1,true);
+  add('Individuales: suma de líneas = total (revenue acumulado)',sum(isI,'p',0),ti.p[0],1,true);
+  add('Grupos: suma de líneas = total (revenue acumulado)',sum(isG,'p',0),tg.p[0],1,true);
+  add('Individuales + Grupos = Total Market Segments (hoy)',ti.t[0]+tg.t[0]+(F.tot['Total Base Segments']?F.tot['Total Base Segments'].t[0]:0),tm.t[0],1.5,true);
+  add('Individuales + Grupos = Total Market Segments (acumulado)',ti.p[0]+tg.p[0]+(F.tot['Total Base Segments']?F.tot['Total Base Segments'].p[0]:0),tm.p[0],1.5,true);
   const so=F.stats['Total Rooms Occupied'];
   const cp=F.seg['Complimentary'];
   add('Habitaciones: individuales + grupos + cortesía = total del informe (hoy)',ti.t[1]+tg.t[1]+(cp?cp.t[1]:0),tm.t[1],0);
   add('Habitaciones: individuales + grupos + cortesía = total del informe (acumulado)',ti.p[1]+tg.p[1]+(cp?cp.p[1]:0),tm.p[1],0);
   if(so)add('Habitaciones ocupadas del informe = Room Statistics (hoy)',tm.t[1],so.t[0],0);
   const adj=['t','p'].map(k=>RF_ADJ.reduce((a,n)=>a+(F.adj[n]?F.adj[n][k][0]:0),0));
-  add('Total Market Segments + ajustes (no-shows, salidas anticipadas) = Total Hotel (hoy)',tm.t[0]+adj[0],th.t[0],1.5);
-  add('Total Market Segments + ajustes = Total Hotel (acumulado)',tm.p[0]+adj[1],th.p[0],1.5);
+  add('Total Market Segments + ajustes (no-shows, salidas anticipadas) = Total Hotel (hoy)',tm.t[0]+adj[0],th.t[0],1.5,true);
+  add('Total Market Segments + ajustes = Total Hotel (acumulado)',tm.p[0]+adj[1],th.p[0],1.5,true);
   return ck;
 }
 // resumen compacto por día para guardar
@@ -297,9 +297,15 @@ async function nvKind(f,names){
 
 /* ===================== interfaz y guardado en la app ===================== */
 let ST=null;
+(function(){const st=document.createElement('style');st.textContent='.fchk li.wa{color:#b25e00;font-weight:600}';document.head.appendChild(st)})();
 const NAMES={rf:'Rooms Flash',rs:'Reservation Summary',star:'Monthly STAR'};
 function G(){return root.__GX}
-function chkHtml(cks){return'<ul class="fchk">'+cks.map(c=>`<li class="${c.ok?'ok':(c.hard===false?'wn':'ko')}">${c.ok?'✓':c.hard===false?'ℹ':'✗'} ${esc(c.txt)} <i>${typeof c.a==='number'?fmt(c.a)+(c.b!=null?' / '+fmt(c.b):''):''}</i></li>`).join('')+'</ul>'}
+function chkHtml(cks){
+  const bad=cks.filter(c=>!c.ok&&c.eur);
+  return'<ul class="fchk">'+cks.map(c=>{const w=!c.ok&&c.eur,cls=c.ok?'ok':(w?'wa':(c.hard===false?'wn':'ko')),ic=c.ok?'✓':w?'⚠':c.hard===false?'ℹ':'✗';
+    const df=w&&isFinite(c.a)&&isFinite(c.b)?' <b>(dif. '+fmt(Math.round((c.a-c.b)*100)/100)+' €)</b>':'';
+    return`<li class="${cls}">${ic} ${esc(c.txt)} <i>${typeof c.a==='number'?fmt(c.a)+(c.b!=null?' / '+fmt(c.b):''):''}</i>${df}</li>`}).join('')+'</ul>'
+    +(bad.length?'<div class="fwarn">⚠ Hay '+bad.length+' cuadre'+(bad.length>1?'s':'')+' de importes que no coincide'+(bad.length>1?'n':'')+' exactamente. Suele ser un redondeo del informe. Al guardar se usan los <b>totales y acumulados del informe</b> (no la suma de las líneas). Puedes guardar y publicar igualmente.</div>':'')}
 function btns(ok,kind){const g=G();return`<div class="fbtns"><button class="fb" onclick="flashClose()">Cancelar</button><button class="fb" ${ok?'':'disabled'} onclick="nuevosCommit(false)">Guardar</button><button class="fb primary" ${ok?'':'disabled'} onclick="nuevosCommit(true)">${g.ghConfigured()?'Guardar y publicar para todos':'Guardar y descargar para publicar'}</button></div>`}
 function fail(e,body){console.error(e);body.innerHTML=`<div class="ferr">${esc(e.message||String(e))}</div><div class="fbtns"><button class="fb" onclick="dataOpen()">Reintentar</button></div>`}
 

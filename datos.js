@@ -49,6 +49,10 @@ function sources(){
   const RF=h.rf&&h.rf.last,rfd=RF?RF.d:null;a=age(rfd);
   out.push({n:'Rooms Flash (PDF)',q:'Revenue de habitaciones por segmento de mercado, hoy y acumulado, frente a Budget y año anterior',cad:'Diario',last:rfd,a,st:rate(a,1,3),ll:lastLoad(/^Rooms Flash/),
     hint:RF?(h.rf.days?Object.keys(h.rf.days).length+' días guardados':''):'Sin cargar todavía',cuadre:true});
+  // Weekly Revenue Report (Excel semanal de Revenue): cierre del mes anterior y forecast del mes en curso por segmento
+  const WKH=h.wk&&h.wk.asof?h.wk:null;a=age(WKH&&WKH.asof);
+  out.push({n:'Weekly Revenue Report (Excel)',q:'Por segmento de mercado: cierre del mes anterior frente a su Locked Forecast, y del OTB al Locked FC del mes en curso, con año pasado',cad:'Semanal (una hoja nueva cada semana)',last:WKH?WKH.asof:null,a,st:WKH?rate(a,8,12):'ko',ll:lastLoad(/^Weekly/),
+    hint:WKH?('Hoja '+WKH.sheet+(WKH.hist?' · '+WKH.hist.length+' semanas guardadas':'')):'Sin cargar todavía'});
   // Reservation Summary: noches futuras con adultos y niños
   const RS=h.rs&&h.rs.asof?h.rs:null;a=age(RS&&RS.asof);
   out.push({n:'Reservation Summary (PDF)',q:'Noche a noche hasta fin del año siguiente: ocupación, adultos y niños, revenue',cad:'Cada 2-3 días (semanal como máximo)',last:RS?RS.asof:null,a,st:RS?rate(a,3,7):'ko',ll:lastLoad(/^Reservation Summary/),

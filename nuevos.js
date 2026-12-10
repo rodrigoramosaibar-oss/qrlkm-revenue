@@ -275,6 +275,123 @@ function nvCheckStar(S){
   return ck;
 }
 
+/* ============================ WEEKLY REVENUE REPORT ============================ */
+// Excel semanal de Revenue: una hoja por semana (fecha en el nombre); cada hoja trae un bloque por mes (Jan…Dec, más Q1-Q4, H1, H2, año)
+// con filas = segmentos de mercado y columnas = OTB · Locked Forecast · Budget · OTB año pasado · Actual año pasado · pick-up semanal.
+const WK_BLOCKS=['01','02','03','Q1','04','05','06','Q2','H1','07','08','09','Q3','10','11','12','Q4','H2','Y'];
+const WK_COLS={otb:[4,6],fc:[10,12],bud:[15,17],oly:[23,25],aly:[32,34],pu:[38,40],lpu:[42,44]};   // [hab., revenue] por columna de la hoja
+const WK_CANON={'individual':'Individual','group':'Group','grand total':'Grand Total','no show':'No Show','complimentary':'Complimentary','house use':'House Use'};
+const WK_IND=['Transient','Corporate','Wholesale/Individual Tour','Package','IVANI / P&P Disc / Airline D'],WK_GRP=['Meetings','Leisure Groups'];
+const WK_MID=['Transient','Corporate','Package','Meetings','Leisure Groups'];
+const WK_MES3=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const MESN_ES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const MON3={JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12};
+const R0=x=>Math.round(x);
+const n0=(sh,r,c)=>{const v=cell(sh,r,c);return typeof v==='number'&&isFinite(v)?v:0};
+function nvSheetDate(name){const m=/^\s*(\d{1,2})\s?([A-Za-z]{3})(\d{2})\b/.exec(name||'');if(!m)return'';const mo=MON3[m[2].toUpperCase()];return mo?'20'+m[3]+'-'+p2(mo)+'-'+p2(+m[1]):''}
+const wkRec=(sh,r)=>{const o={};Object.keys(WK_COLS).forEach(k=>{const[a,b]=WK_COLS[k];o[k]=[R0(n0(sh,r,a)),R2(n0(sh,r,b))]});return o};
+// Una hoja del Weekly → {print, months:{'YYYY-MM':{order,seg,tot,occ,rp}}, year:tot}. sh: {fila:{col:valor}} (formato de gxRead).
+function nvParseWeeklySheet(sh,year){
+  const rows=rowsList(sh),hs=rows.filter(r=>str(sh,r,4)==='OTB'&&/LOCKED FORECAST/i.test(str(sh,r,10)));
+  if(hs.length<WK_BLOCKS.length)throw new Error('No encuentro los '+WK_BLOCKS.length+' bloques mensuales del Weekly (veo '+hs.length+').');
+  const out={months:{},year:null,print:''};
+  const pv=nn(sh,2,16);if(pv)out.print=new Date(Math.round((pv-25569)*864e5)).toISOString().slice(0,10);
+  hs.slice(0,WK_BLOCKS.length).forEach((h,i)=>{
+    const key=WK_BLOCKS[i],B={order:[],seg:{},tot:null,occ:null,rp:null};
+    for(let r=h+3;r<=h+36;r++){
+      const raw=str(sh,r,3);if(!raw)continue;const l=raw.toLowerCase();
+      if(/^occupancy/.test(l)){B.occ=['otb','fc','bud','oly','aly'].map(k=>R2(n0(sh,r,WK_COLS[k][0])));B.rp=['otb','fc','bud','oly','aly'].map(k=>R2(n0(sh,r,WK_COLS[k][1])));break}
+      const nm=WK_CANON[l]||raw.replace(/\s+/g,' ').trim();
+      B.seg[nm]=wkRec(sh,r);B.order.push(nm);
+      if(nm==='Grand Total')B.tot=B.seg[nm];
+    }
+    if(key==='Y')out.year=B;else if(/^\d\d$/.test(key))out.months[year+'-'+key]=B;
+  });
+  return out;
+}
+// Cuadre interno de un mes: los totales se guardan siempre desde la fila «Grand Total» del informe; si no cuadra, avisa pero no bloquea.
+function nvCheckWeeklyMonth(key,B,label){
+  const ck=[],S=B.seg,g=(n,k,j)=>S[n]?S[n][k][j]:0,sumN=(a,k,j)=>a.reduce((s,n)=>s+g(n,k,j),0);
+  const add=(txt,a,b,tol)=>ck.push({txt:label+': '+txt,a,b,ok:Math.abs(a-b)<=tol,hard:false,eur:true});
+  if(!B.tot){ck.push({txt:label+': falta la fila Grand Total',a:0,b:1,ok:false,hard:true});return ck}
+  ['Individual','Group','No Show','Complimentary','House Use'].forEach(n=>{if(!S[n])S[n]={otb:[0,0],fc:[0,0],bud:[0,0],oly:[0,0],aly:[0,0],pu:[0,0],lpu:[0,0]}});
+  const top=['Individual','Group','No Show','Complimentary','House Use'];
+  add('Individual + Group + extras = total hotel (hab. OTB)',sumN(top,'otb',0),g('Grand Total','otb',0),0);
+  add('Individual + Group + extras = total hotel (revenue OTB)',sumN(top,'otb',1),g('Grand Total','otb',1),1.5);
+  add('Individual + Group + extras = total hotel (revenue Locked FC)',sumN(top,'fc',1),g('Grand Total','fc',1),1.5);
+  add('Suma de segmentos = Individual + Group (revenue OTB)',sumN(WK_IND,'otb',1)+sumN(WK_GRP,'otb',1),g('Individual','otb',1)+g('Group','otb',1),1.5);
+  return ck;
+}
+// ¿Esta hoja del libro es una foto semanal de Revenue? (hoy hay ~100 hojas, casi todas ocultas)
+const isWeeklyNames=names=>(names||[]).filter(x=>!!nvSheetDate(x)).length>=8;
+// Lector de hojas bajo demanda (el libro tiene ~100 hojas de 800×115: solo se descomprimen las que hacen falta)
+async function nvXlsxOpen(file){
+  const z=await puZip(await file.arrayBuffer());
+  const wb=await z.get('xl/workbook.xml'),rels=await z.get('xl/_rels/workbook.xml.rels');
+  if(!wb||!rels)throw new Error('Este Excel no tiene el formato esperado.');
+  const rid={};for(const m of rels.matchAll(/<Relationship\b[^>]*>/g)){const a=m[0],i=/\bId="([^"]+)"/.exec(a),t=/\bTarget="([^"]+)"/.exec(a);if(i&&t)rid[i[1]]=t[1]}
+  const sheets=[];for(const m of wb.matchAll(/<sheet\b[^>]*>/g)){const a=m[0],n=/\bname="([^"]*)"/.exec(a),r=/\br:id="([^"]+)"/.exec(a),s=/\bstate="(\w+)"/.exec(a);if(n&&r)sheets.push({name:puUnesc(n[1]),path:rid[r[1]],visible:!s||s[1]==='visible'})}
+  let ss=null;
+  const sst=async()=>{if(ss)return ss;ss=[];const x=await z.get('xl/sharedStrings.xml');if(x)for(const m of x.matchAll(/<si>([\s\S]*?)<\/si>/g)){let t='';for(const q of m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g))t+=q[1];ss.push(puUnesc(t))}return ss};
+  return{sheets,async sheet(name,maxRow,maxCol){
+    const s=sheets.find(x=>x.name===name);if(!s||!s.path)throw new Error('No encuentro la hoja «'+name+'».');
+    const strs=await sst(),xml=await z.get(s.path.startsWith('/')?s.path.slice(1):'xl/'+s.path);if(!xml)throw new Error('No puedo leer la hoja «'+name+'».');const g={};
+    for(const m of xml.matchAll(/<c r="([A-Z]+)(\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)){
+      const r=+m[2];if(r>(maxRow||700)||m[4]==null)continue;const c=puCol(m[1]);if(c>(maxCol||60))continue;
+      const t=/\bt="(\w+)"/.exec(m[3]),v=/<v>([\s\S]*?)<\/v>/.exec(m[4]);let val=null;
+      if(t&&t[1]==='s'&&v)val=strs[+v[1]];else if(t&&t[1]==='inlineStr'){const x=/<t[^>]*>([\s\S]*?)<\/t>/.exec(m[4]);val=x?puUnesc(x[1]):null}
+      else if(t&&(t[1]==='e'||t[1]==='b'))val=null;else if(t&&t[1]==='str')val=v?puUnesc(v[1]):null;else if(v){const f=parseFloat(v[1]);val=isFinite(f)?f:null}
+      if(val!==null&&val!=='')(g[r]=g[r]||{})[c]=val}
+    return g}};
+}
+// Carga completa: hoja más reciente + Locked FC del mes cerrado + histórico semanal. X = lector de hojas (nvXlsxOpen); prev = HOT.wk guardado.
+async function nvWeeklyLoad(X,prev){
+  const snaps=X.sheets.map((s,i)=>({name:s.name,visible:s.visible,pos:i,date:nvSheetDate(s.name)})).filter(s=>s.date);
+  if(!snaps.length)throw new Error('No encuentro hojas con fecha en el Weekly.');
+  const pool=snaps.some(s=>s.visible)?snaps.filter(s=>s.visible):snaps;
+  pool.sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:b.pos-a.pos);
+  const latest=pool[0],year=+latest.date.slice(0,4),cache={};
+  const get=async s=>cache[s.name]||(cache[s.name]=nvParseWeeklySheet(await X.sheet(s.name,700,60),year));
+  const cur=await get(latest),asof=latest.date,ck=[];
+  const curKey=asof.slice(0,7),cm=+curKey.slice(5),prevKey=cm>1?year+'-'+p2(cm-1):null;
+  if(!cur.months[curKey])throw new Error('La hoja «'+latest.name+'» no trae el mes '+curKey+'.');
+  // Locked FC del mes cerrado: si en la hoja más reciente ya lo han pisado con el real, se busca la última hoja anterior donde sigue bloqueado
+  const lock=Object.assign({},prev&&prev.lock||{});
+  if(prevKey&&cur.months[prevKey]){
+    const P=cur.months[prevKey],t=P.tot;
+    const differs=B=>B&&B.tot&&(B.tot.fc[0]!==B.tot.otb[0]||Math.abs(B.tot.fc[1]-B.tot.otb[1])>0.5)&&B.tot.fc[0]>0;
+    if(differs(P))lock[prevKey]={from:latest.name,seg:Object.fromEntries(P.order.map(n=>[n,P.seg[n].fc]))};
+    else if(!lock[prevKey]){
+      const first=prevKey+'-01',cand=snaps.filter(s=>s.date<asof&&s.date>=addDays(first,-45)).sort((a,b)=>{
+        const ea=/\b(END|CIERRE)\b/i.test(a.name)?1:0,eb=/\b(END|CIERRE)\b/i.test(b.name)?1:0;
+        return eb-ea||(a.date<b.date?1:a.date>b.date?-1:b.pos-a.pos)}).slice(0,6);
+      for(const s of cand){const o=await get(s),B=o.months[prevKey];if(differs(B)){lock[prevKey]={from:s.name,seg:Object.fromEntries(B.order.map(n=>[n,B.seg[n].fc]))};break}}
+    }
+    ck.push(lock[prevKey]?{txt:'Locked Forecast de '+WK_MES3[+prevKey.slice(5)-1]+' tomado de la hoja «'+lock[prevKey].from+'» ('+fmt(lock[prevKey].seg['Grand Total'][0])+' hab. · '+fmt(lock[prevKey].seg['Grand Total'][1])+' €)',ok:true,hard:false}
+      :{txt:'No encuentro el Locked Forecast de '+WK_MES3[+prevKey.slice(5)-1]+' sin pisar: el cierre se compara solo con Budget y año anterior',a:0,b:1,ok:false,hard:false});
+  }
+  // histórico semanal (cómo evolucionan OTB y forecast de cada mes semana a semana); la primera vez se siembra con las hojas visibles
+  const hist=(prev&&prev.hist||[]).filter(h=>h.a!==asof);
+  const histOf=(a,O)=>({a,m:Object.fromEntries(Object.keys(O.months).map(k=>{const t=O.months[k].tot;return[k,{o:t.otb,f:t.fc,l:t.oly}]}))});
+  hist.push(histOf(asof,cur));
+  if(!(prev&&prev.hist&&prev.hist.length)){
+    for(const s of pool.slice(1,8)){if(s.date>=asof||s.date.slice(0,4)!==String(year)||s.date<addDays(asof,-42)||hist.some(h=>h.a===s.date))continue;try{hist.push(histOf(s.date,await get(s)))}catch(e){}}
+  }
+  hist.sort((a,b)=>a.a<b.a?-1:1);
+  // meses con detalle por segmento: el cerrado, el actual y los dos siguientes
+  const detail=[prevKey,curKey,year+'-'+p2(Math.min(12,cm+1)),year+'-'+p2(Math.min(12,cm+2))].filter(k=>k&&cur.months[k]);
+  const months={},seg={};
+  Object.keys(cur.months).forEach(k=>{const B=cur.months[k];months[k]={tot:B.tot,occ:B.occ,rp:B.rp};
+    if(detail.includes(k)){const o={};B.order.forEach(n=>{const r=Object.assign({},B.seg[n]);if(k===prevKey&&lock[k]&&lock[k].seg[n])r.fc=lock[k].seg[n];o[n]=r});seg[k]={order:B.order,seg:o};
+      if(k===prevKey&&lock[k]&&lock[k].seg['Grand Total'])months[k].tot=Object.assign({},B.tot,{fc:lock[k].seg['Grand Total']})}});
+  // cuadres internos (mes cerrado y mes actual)
+  const MN=k=>WK_MES3[+k.slice(5)-1];
+  [prevKey,curKey].filter(k=>k&&cur.months[k]).forEach(k=>nvCheckWeeklyMonth(k,cur.months[k],MN(k)).forEach(c=>ck.push(c)));
+  const lockOut={};Object.keys(lock).forEach(k=>{lockOut[k]={from:lock[k].from,seg:lock[k].seg}});
+  return{wk:{asof,sheet:latest.name,print:cur.print,cur:curKey,prevKey,months,seg,lock:lockOut,hist:hist.slice(-60)},checks:ck,sheetsRead:Object.keys(cache).length};
+}
+const addDays=(s,n)=>{const d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+
 /* ===================== reconocimiento de archivos ===================== */
 // Devuelve 'rf' | 'rs' | 'star' | ''. names: hojas del Excel (si ya se leyeron).
 const PDFC=typeof WeakMap!=='undefined'?new WeakMap():null;
@@ -283,6 +400,8 @@ async function nvKind(f,names){
   try{
     if(/\.xlsx$/i.test(f.name)){
       if(names&&names.includes('Table of Contents')&&names.some(x=>/^Glance_\d/.test(x)))return'star';
+      if(names&&isWeeklyNames(names))return'wk';
+      if(!names&&/Weekly[_ ]?Revenue/i.test(f.name))return'wk';
       if(!names&&/Monthly[_ ]?STAR/i.test(f.name))return'star';
       return'';
     }
@@ -298,14 +417,14 @@ async function nvKind(f,names){
 /* ===================== interfaz y guardado en la app ===================== */
 let ST=null;
 (function(){const st=document.createElement('style');st.textContent='.fchk li.wa{color:#b25e00;font-weight:600}';document.head.appendChild(st)})();
-const NAMES={rf:'Rooms Flash',rs:'Reservation Summary',star:'Monthly STAR'};
+const NAMES={rf:'Rooms Flash',rs:'Reservation Summary',star:'Monthly STAR',wk:'Weekly Revenue Report'};
 function G(){return root.__GX}
 function chkHtml(cks){
   const bad=cks.filter(c=>!c.ok&&c.eur);
   return'<ul class="fchk">'+cks.map(c=>{const w=!c.ok&&c.eur,cls=c.ok?'ok':(w?'wa':(c.hard===false?'wn':'ko')),ic=c.ok?'✓':w?'⚠':c.hard===false?'ℹ':'✗';
     const df=w&&isFinite(c.a)&&isFinite(c.b)?' <b>(dif. '+fmt(Math.round((c.a-c.b)*100)/100)+' €)</b>':'';
     return`<li class="${cls}">${ic} ${esc(c.txt)} <i>${typeof c.a==='number'?fmt(c.a)+(c.b!=null?' / '+fmt(c.b):''):''}</i>${df}</li>`}).join('')+'</ul>'
-    +(bad.length?'<div class="fwarn">⚠ Hay '+bad.length+' cuadre'+(bad.length>1?'s':'')+' de importes que no coincide'+(bad.length>1?'n':'')+' exactamente. Suele ser un redondeo del informe. Al guardar se usan los <b>totales y acumulados del informe</b> (no la suma de las líneas). Puedes guardar y publicar igualmente.</div>':'')}
+    +(bad.length?'<div class="fwarn">⚠ Hay '+bad.length+' cuadre'+(bad.length>1?'s':'')+' que no coincide'+(bad.length>1?'n':'')+' exactamente. Suele ser un redondeo del informe. Al guardar se usan los <b>totales y acumulados del informe</b> (no la suma de las líneas). Puedes guardar y publicar igualmente.</div>':'')}
 function btns(ok,kind){const g=G();return`<div class="fbtns"><button class="fb" onclick="flashClose()">Cancelar</button><button class="fb" ${ok?'':'disabled'} onclick="nuevosCommit(false)">Guardar</button><button class="fb primary" ${ok?'':'disabled'} onclick="nuevosCommit(true)">${g.ghConfigured()?'Guardar y publicar para todos':'Guardar y descargar para publicar'}</button></div>`}
 function fail(e,body){console.error(e);body.innerHTML=`<div class="ferr">${esc(e.message||String(e))}</div><div class="fbtns"><button class="fb" onclick="dataOpen()">Reintentar</button></div>`}
 
@@ -336,6 +455,15 @@ root.nuevosHandle=async function(kind,file){
       body.innerHTML=`<div class="fmeta"><b>Reservation Summary del ${A.slice(8)}/${A.slice(5,7)}/${A.slice(0,4)} ${esc(S.time)}</b><span>${esc(file.name)}</span></div>
       <p class="fp">${S.rows.length} noches (${S.rows[0][0].slice(8)}/${S.rows[0][0].slice(5,7)} → ${S.rows[S.rows.length-1][0].slice(8)}/${S.rows[S.rows.length-1][0].slice(5,7)}/${S.rows[S.rows.length-1][0].slice(2,4)}) · ${fmt(sum('tot'))} habitaciones-noche en libros (${fmt(sum('ind'))} individuales, ${fmt(sum('bpu'))} bloque con pickup, ${fmt(sum('bnpu'))} bloque sin pickup) · ${fmt(sum('adl'))} adultos y ${fmt(sum('chl'))} niños · ${fmt(sum('rev'))} € de room revenue.</p>
       ${chkHtml(S.checks)}${had?'<div class="fwarn">ℹ Ya hay una foto de ese día: se sustituirá.</div>':''}${btns(S.checks.filter(c=>c.hard!==false).every(c=>c.ok),kind)}`;
+    }else if(kind==='wk'){
+      const X=await nvXlsxOpen(file),W=await nvWeeklyLoad(X,g.HOT.wk);ST={kind,W,file:file.name};
+      const wk=W.wk,m=wk.months,had=g.HOT.wk&&g.HOT.wk.asof===wk.asof,mn=k=>MESN_ES[+k.slice(5)-1];
+      const pt=wk.prevKey&&m[wk.prevKey]&&m[wk.prevKey].tot,ct=m[wk.cur]&&m[wk.cur].tot;
+      const t1=pt?`Cierre de ${mn(wk.prevKey)}: ${fmt(pt.otb[0])} hab. · ${fmt(pt.otb[1])} € frente al Locked FC ${fmt(pt.fc[1])} € (${pt.fc[1]?(pt.otb[1]>=pt.fc[1]?'+':'−')+fmt(Math.abs(pt.otb[1]-pt.fc[1]))+' €':'sin FC'}). `:'';
+      const t2=ct?`${mn(wk.cur)}: OTB ${fmt(ct.otb[0])} hab. · ${fmt(ct.otb[1])} € frente al Locked FC ${fmt(ct.fc[0])} hab. · ${fmt(ct.fc[1])} €: faltan ${fmt(ct.fc[0]-ct.otb[0])} hab. y ${fmt(ct.fc[1]-ct.otb[1])} €.`:'';
+      body.innerHTML=`<div class="fmeta"><b>Weekly Revenue Report · hoja ${esc(wk.sheet)}</b><span>${esc(file.name)}</span></div>
+      <p class="fp">${t1}${t2}</p>
+      ${chkHtml(W.checks)}${had?'<div class="fwarn">ℹ Ya hay un Weekly de esa semana: se sustituirá.</div>':''}${btns(W.checks.filter(c=>c.hard!==false).every(c=>c.ok),kind)}`;
     }else{
       const sheets=await g.gxRead(file,30),S=nvParseStar(sheets);ST={kind,S,file:file.name};
       const had=g.HOT.star&&g.HOT.star.months&&g.HOT.star.months[S.month];
@@ -366,6 +494,9 @@ root.nuevosCommit=async function(publish){
       if(bk){const c=(rs.pace[r[0]]=rs.pace[r[0]]||{}),old=c[bk.b];if(!old||bk.d<=old[6])c[bk.b]=[r[I('tot')],r[I('ind')],r[I('adl')],r[I('chl')],R2(r[I('rev')]),r[I('bnpu')],bk.d]}});
     Object.keys(rs.pace).forEach(k=>{if(k<S.asof.slice(0,4)+'-01-01'&&k<new Date(Date.now()-400*864e5).toISOString().slice(0,10))delete rs.pace[k]});
     what='Reservation Summary '+S.asof;
+  }else if(ST.kind==='wk'){
+    HOT.wk=Object.assign({upd,by,src:ST.file},ST.W.wk);
+    what='Weekly '+ST.W.wk.asof;
   }else{
     const S=ST.S,star=HOT.star=HOT.star||{months:{}};
     star.months[S.month]={upd,by,src:ST.file,sets:S.sets};
@@ -381,7 +512,7 @@ root.nuevosCommit=async function(publish){
   if(root.DatosUI&&document.getElementById('dq')&&document.body.dataset.view==='dq')DatosUI.render();
 };
 
-root.__NV={nvParseRoomsFlash,nvRfRecord,nvParseResSummary,nvParseStar,nvKind,rowsOf,RS_COLS,NV_LEADS,nvBucket,num};
+root.__NV={nvParseWeeklySheet,nvWeeklyLoad,nvXlsxOpen,nvSheetDate,nvCheckWeeklyMonth,nvParseRoomsFlash,nvRfRecord,nvParseResSummary,nvParseStar,nvKind,rowsOf,RS_COLS,NV_LEADS,nvBucket,num};
 if(typeof module!=='undefined')module.exports=root.__NV;
 })();
 
@@ -392,7 +523,7 @@ if(typeof module!=='undefined')module.exports=root.__NV;
 'use strict';
 const root=typeof window!=='undefined'?window:globalThis;
 const nf=(v,d)=>Number(v||0).toLocaleString('de-DE',{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
-const sg=(v,d)=>(v>0.0001?'+':v<-0.0001?'−':'')+nf(Math.abs(v),d);
+const sg=(v,d)=>{const e=d?0.0001:0.5;return(v>e?'+':v<-e?'−':'')+nf(Math.abs(v),d)};
 const cl=v=>v>=0?'pos':'neg';
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const card=(t,r,b)=>`<section class="card hcard"><div class="cardHead"><h2>${t}</h2><span class="muted">${r||''}</span></div><div class="cardBody">${b}</div></section>`;
@@ -405,6 +536,72 @@ const fdm=s=>s.slice(8,10)+'/'+s.slice(5,7);
 const med=a=>{if(!a.length)return 0;const s=a.slice().sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
 const sum=a=>a.reduce((s,v)=>s+v,0);
 const th='style="text-align:right"',thl='style="text-align:left"';
+
+/* ---------- 0 · Weekly Revenue Report: cierre del mes anterior y forecast del mes en curso, por segmento ---------- */
+const WK_ROWS=[['Transient','Transient',1],['Corporate','Corporate',1],['Wholesale/Individual Tour','Wholesale / Tour operador',1],['Package','Packages',1],['IVANI / P&P Disc / Airline D','IVANI / P&P / Airline',1],['Individual','Individual',0],
+  ['Meetings','Meetings',1],['Leisure Groups','Leisure groups',1],['Group','Group',0],['No Show','No show',1],['@free','Cortesía / house use',1],['Grand Total','Total hotel',0]];
+const Z7={otb:[0,0],fc:[0,0],bud:[0,0],oly:[0,0],aly:[0,0],pu:[0,0],lpu:[0,0]};
+const recAdd=(a,b)=>{const o={};Object.keys(Z7).forEach(k=>o[k]=[(a[k]||[0,0])[0]+(b[k]||[0,0])[0],(a[k]||[0,0])[1]+(b[k]||[0,0])[1]]);return o};
+function wkRows(wk,key){
+  const S=wk.seg&&wk.seg[key]&&wk.seg[key].seg;if(!S||!S['Grand Total'])return null;
+  return WK_ROWS.map(([n,lab,lv])=>{const r=n==='@free'?recAdd(S['Complimentary']||Z7,S['House Use']||Z7):(S[n]||Z7);return{n,lab,lv,r}}).filter(x=>x.lv===0||x.r.otb[0]||x.r.otb[1]||x.r.fc[0]||x.r.fc[1]||x.r.oly[1]||x.r.bud[1]);
+}
+const pc=(a,b)=>b?sg((a/b-1)*100,1)+'%':'—';
+const dayEnd=s=>{const y=+s.slice(0,4),m=+s.slice(5,7);return new Date(Date.UTC(y,m,0)).getUTCDate()};
+function wkCloseHtml(wk){
+  const key=wk.prevKey,rows=key&&wkRows(wk,key);if(!rows)return'';
+  const lab=MESN[+key.slice(5)-1],lk=wk.lock&&wk.lock[key],T=rows[rows.length-1].r,
+    rn=T.otb[0],rev=T.otb[1],adr=rn?rev/rn:0,fRn=T.fc[0],fRev=T.fc[1],fAdr=fRn?fRev/fRn:0;
+  const hasF=!!lk&&fRev>0,dF=rev-fRev,vol=(rn-fRn)*fAdr,rate=(adr-fAdr)*rn,dB=rev-T.bud[1],dL=rev-T.oly[1];
+  const lines=rows.filter(x=>x.lv===1&&x.n!=='@free').map(x=>({lab:x.lab,d:x.r.otb[1]-x.r.fc[1],dn:x.r.otb[0]-x.r.fc[0]}));
+  const worst=hasF?lines.slice().sort((a,b)=>a.d-b.d)[0]:null,best=hasF?lines.slice().sort((a,b)=>b.d-a.d)[0]:null;
+  const g=n=>rows.find(x=>x.n===n),gi=g('Individual'),gg=g('Group');
+  const items=[
+    `Cierre de ${lab}: <b>${nf(rn)} hab. · ${nf(rev)} €</b> (ADR ${nf(adr,2)} €)${hasF?` frente al Locked FC de ${nf(fRn)} hab. · ${nf(fRev)} €: <span class="${cl(dF)}">${sg(dF)} €</span> (${pc(rev,fRev)}) · volumen <span class="${cl(vol)}">${sg(vol)} €</span> · precio <span class="${cl(rate)}">${sg(rate)} €</span>.`:'. No tengo el Locked FC sin pisar de ese mes, así que no puedo medir la desviación del forecast.'}`,
+    T.bud[1]?`Frente a Budget (${nf(T.bud[0])} hab. · ${nf(T.bud[1])} €): <span class="${cl(dB)}">${sg(dB)} €</span> (${pc(rev,T.bud[1])}).`:'',
+    T.oly[1]?`Frente a ${lab} del año pasado (${nf(T.oly[0])} hab. · ${nf(T.oly[1])} €): <span class="${cl(dL)}">${sg(dL)} €</span> (${pc(rev,T.oly[1])}); hab. <span class="${cl(rn-T.oly[0])}">${sg(rn-T.oly[0])}</span>, ADR ${nf(adr,2)} € frente a ${nf(T.oly[0]?T.oly[1]/T.oly[0]:0,2)} €.`:'',
+    hasF&&gi&&gg?`Individual <span class="${cl(gi.r.otb[1]-gi.r.fc[1])}">${sg(gi.r.otb[1]-gi.r.fc[1])} €</span> vs FC · Group <span class="${cl(gg.r.otb[1]-gg.r.fc[1])}">${sg(gg.r.otb[1]-gg.r.fc[1])} €</span>.`:'',
+    (()=>{const ns=rows.find(x=>x.n==='No Show');if(!hasF||!ns)return'';const d=ns.r.otb[1]-ns.r.fc[1];return Math.abs(d)>=2000&&Math.abs(d)>=0.25*Math.abs(dF)?`Ojo: el <b>No show</b> aporta ${sg(d)} € frente al FC (${nf(ns.r.otb[1])} € reales); sin él, el cierre queda en <span class="${cl(dF-d)}">${sg(dF-d)} €</span> frente al Locked FC.`:''})(),
+    worst&&worst.d<0?`Mayor desvío negativo vs FC: <b>${esc(worst.lab)}</b> (${sg(worst.d)} € · ${sg(worst.dn)} hab.).`:'',best&&best.d>0?`Mayor desvío positivo vs FC: <b>${esc(best.lab)}</b> (${sg(best.d)} €).`:''
+  ];
+  const row=x=>{const r=x.r,a=r.otb[0]?r.otb[1]/r.otb[0]:0,f=hasF?r.otb[1]-r.fc[1]:null;
+    return`<tr class="${x.lv?'':'hsub'}"><td class="vn">${x.lv?'':'<b>'}${esc(x.lab)}${x.lv?'':'</b>'}</td><td>${nf(r.otb[0])}</td><td>${nf(a,2)}</td><td>${nf(r.otb[1])}</td><td class="hm">${hasF?nf(r.fc[1]):'—'}</td><td class="${f==null?'':cl(f)}">${f==null?'—':sg(f)}</td><td class="hm ${cl(r.otb[1]-r.bud[1])}">${sg(r.otb[1]-r.bud[1])}</td><td class="hm ${cl(r.otb[1]-r.oly[1])}">${sg(r.otb[1]-r.oly[1])}</td><td class="hm ${cl(r.otb[1]-r.oly[1])}">${pc(r.otb[1],r.oly[1])}</td></tr>`};
+  const tbl=`<div class="fscroll"><table class="ftab htab"><thead><tr><th ${thl}>Segmento</th><th>Hab.</th><th>ADR</th><th>Revenue</th><th class="hm">Locked FC</th><th>Δ vs FC</th><th class="hm">Δ vs Budget</th><th class="hm">Δ vs ${+key.slice(0,4)-1}</th><th class="hm">%</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`;
+  return card('Cierre de '+lab+' por segmento','Weekly · hoja '+esc(wk.sheet),bul(items)+tbl+'<p class="hnote">Real = OTB del mes cerrado. Locked FC = el último forecast bloqueado antes de cerrar'+(lk?' (hoja «'+esc(lk.from)+'»)':'')+'. Volumen = (hab. reales − hab. FC) × ADR FC; precio = (ADR real − ADR FC) × hab. reales.</p>');
+}
+function wkFcHtml(wk){
+  const key=wk.cur,rows=key&&wkRows(wk,key);if(!rows)return'';
+  const lab=MESN[+key.slice(5)-1],asof=wk.print||wk.asof,left=Math.max(1,dayEnd(key)-(+asof.slice(8))+1);
+  const calc=x=>{const r=x.r,o=r.otb,f=r.fc,gapRn=f[0]-o[0],gap=f[1]-o[1],lyRn=r.aly[0]-r.oly[0],lyRev=r.aly[1]-r.oly[1],pRn=o[0]+lyRn,pRev=o[1]+lyRev;
+    const need=gapRn>0?gap/gapRn:null,risk=gap>0&&gap>Math.max(3000,1.15*Math.max(lyRev,0)),over=f[1]<o[1]-1000;
+    return{x,o,f,gapRn,gap,need,lyRn,lyRev,pRn,pRev,risk,over,fVsP:f[1]-pRev}};
+  const C=rows.map(calc),T=C[C.length-1],adrO=T.o[0]?T.o[1]/T.o[0]:0,adrF=T.f[0]?T.f[1]/T.f[0]:0,r=T.x.r;
+  const puR=r.pu[0],puE=r.pu[1],perDay=T.gapRn>0?T.gapRn/left:0,hist=wk.hist||[],prevH=hist.slice().reverse().find(h=>h.a<wk.asof&&h.m[key]);
+  const flags=C.filter(c=>c.x.lv===1&&c.risk).sort((a,b)=>b.gap-a.gap).slice(0,3),over=C.filter(c=>c.x.lv===1&&c.over).sort((a,b)=>(a.f[1]-a.o[1])-(b.f[1]-b.o[1])).slice(0,3);
+  const needT=T.need;
+  const items=[
+    `Locked FC de ${lab}: <b>${nf(T.f[0])} hab. · ${nf(T.f[1])} €</b> (ADR ${nf(adrF,2)} €). OTB a ${fdm(asof)}: <b>${nf(T.o[0])} hab. · ${nf(T.o[1])} €</b> (ADR ${nf(adrO,2)} €), el ${T.f[1]?nf(T.o[1]/T.f[1]*100,0):0}% del FC.`,
+    T.gapRn>0?`Faltan <b>${nf(T.gapRn)} hab. y ${nf(T.gap)} €</b>${needT?` → ADR necesario ${nf(needT,0)} € (${pc(needT,adrO)} sobre el OTB)`:''}. ${needT&&needT>adrO*1.15?'<span class="neg">Exige vender lo que queda bastante por encima del ADR actual.</span>':''}`:`El OTB ya cubre el FC en habitaciones (${sg(-T.gapRn)} hab. de margen).`,
+    T.gapRn>0?`Quedan ${left} días: hacen falta <b>${nf(perDay,1)} hab./día</b> frente a ${nf(puR/7,1)} hab./día de pick-up de la última semana (${nf(puR)} hab. · ${nf(puE)} €${r.lpu[0]?'; misma semana de 2025: '+nf(r.lpu[0])+' hab.':''}).`:'',
+    r.oly[0]?`OTB frente a ${lab} del año pasado a la misma fecha (${nf(r.oly[0])} hab. · ${nf(r.oly[1])} €): hab. <span class="${cl(T.o[0]-r.oly[0])}">${sg(T.o[0]-r.oly[0])}</span>, revenue <span class="${cl(T.o[1]-r.oly[1])}">${sg(T.o[1]-r.oly[1])} €</span> (${pc(T.o[1],r.oly[1])}), ADR ${nf(adrO,2)} € frente a ${nf(r.oly[0]?r.oly[1]/r.oly[0]:0,2)} €.`:'',
+    r.aly[0]?`Al ritmo de 2025 (entre esta fecha y el cierre sumó ${nf(T.lyRn)} hab. · ${nf(T.lyRev)} €) cerrarías en <b>${nf(T.pRn)} hab. · ${nf(T.pRev)} €</b>: el Locked FC queda <span class="${T.fVsP>0?'neg':'pos'}">${sg(T.fVsP)} €</span> (${pc(T.f[1],T.pRev)}) ${T.fVsP>0?'por encima':'por debajo'} de ese ritmo.`:'',
+    prevH&&prevH.m[key]&&(prevH.m[key].f[1]!==T.f[1]||prevH.m[key].o[1]!==T.o[1])?`Desde el ${fdm(prevH.a)}: OTB <span class="${cl(T.o[1]-prevH.m[key].o[1])}">${sg(T.o[1]-prevH.m[key].o[1])} €</span> (${sg(T.o[0]-prevH.m[key].o[0])} hab.)${prevH.m[key].f[1]!==T.f[1]?` · Locked FC <b>${nf(prevH.m[key].f[1])} → ${nf(T.f[1])} €</b> (${sg(T.f[1]-prevH.m[key].f[1])} €)`:' · Locked FC sin cambios'}.`:'',
+    (()=>{const ch=hist.slice().reverse().find(h=>h.a<wk.asof&&h.m[key]&&h.m[key].f[1]!==T.f[1]);return ch&&!(prevH&&prevH.m[key]&&prevH.m[key].f[1]!==T.f[1])?`El Locked FC se movió el ${fdm(ch.a)}: ${nf(ch.m[key].f[0])} hab. · ${nf(ch.m[key].f[1])} € → ahora ${nf(T.f[0])} hab. · ${nf(T.f[1])} € (<span class="${cl(T.f[1]-ch.m[key].f[1])}">${sg(T.f[1]-ch.m[key].f[1])} €</span>).`:''})(),
+    flags.length?`<b>Desviaciones a vigilar</b> (el FC exige más pick-up del que logró 2025 en el mismo tramo): ${flags.map(c=>`${esc(c.x.lab)} (faltan ${nf(c.gap)} € · 2025 sumó ${nf(Math.max(c.lyRev,0))} €)`).join(' · ')}.`:'',
+    over.length?`El OTB ya supera el FC en: ${over.map(c=>`${esc(c.x.lab)} (${sg(c.o[1]-c.f[1])} €)`).join(' · ')}; el forecast de esos segmentos se puede subir.`:''
+  ];
+  const row=c=>{const x=c.x;return`<tr class="${x.lv?'':'hsub'}"><td class="vn">${x.lv?'':'<b>'}${esc(x.lab)}${x.lv?'':'</b>'}${c.risk?' <span class="neg" title="El FC exige más pick-up que 2025">⚠</span>':''}</td><td>${nf(c.o[0])}</td><td>${nf(c.o[1])}</td><td>${nf(c.f[1])}</td><td class="${cl(-c.gap)}">${nf(c.gapRn)}</td><td class="${cl(-c.gap)}">${nf(c.gap)}</td><td class="hm">${c.need?nf(c.need,0):'—'}</td><td class="hm">${nf(x.r.oly[1])}</td><td class="hm ${cl(c.o[1]-x.r.oly[1])}">${pc(c.o[1],x.r.oly[1])}</td><td class="hm">${nf(c.pRev)}</td><td class="hm ${c.fVsP>0?'neg':'pos'}">${sg(c.fVsP)}</td></tr>`};
+  const tbl=`<div class="fscroll"><table class="ftab htab"><thead><tr><th ${thl}>Segmento</th><th>OTB hab.</th><th>OTB €</th><th>Locked FC €</th><th>Falta hab.</th><th>Falta €</th><th class="hm">ADR falta</th><th class="hm">OTB ${+key.slice(0,4)-1} €</th><th class="hm">Δ OTB</th><th class="hm">Ritmo ${+key.slice(0,4)-1} → cierre €</th><th class="hm">FC − ritmo</th></tr></thead><tbody>${C.map(row).join('')}</tbody></table></div>`;
+  return card('Forecast de '+lab+': del OTB al Locked FC','Weekly · hoja '+esc(wk.sheet),bul(items)+tbl+'<p class="hnote">Falta = Locked FC − OTB. Ritmo del año pasado = OTB actual + lo que 2025 sumó entre la misma fecha y el cierre (Actual LY − OTB LY). ⚠ = el FC de ese segmento exige más pick-up (+15 %) del que logró 2025. Es una señal para revisar, no una predicción.</p>');
+}
+function wkYearHtml(wk){
+  const cm=+wk.cur.slice(5),ks=Object.keys(wk.months||{}).filter(k=>+k.slice(5)>cm).sort();if(!ks.length)return'';
+  const row=k=>{const t=wk.months[k].tot;if(!t)return'';const o=t.otb,f=t.fc,l=t.oly,b=t.bud,a=o[0]?o[1]/o[0]:0,la=l[0]?l[1]/l[0]:0;
+    return`<tr><td class="vn">${MESN[+k.slice(5)-1]}</td><td>${nf(o[0])}</td><td>${nf(o[1])}</td><td>${nf(a,0)}</td><td>${nf(f[1])}</td><td>${f[1]?nf(o[1]/f[1]*100,0)+'%':'—'}</td><td class="hm">${nf(l[1])}</td><td class="hm ${cl(o[1]-l[1])}">${pc(o[1],l[1])}</td><td class="hm">${nf(la,0)}</td><td class="hm">${nf(b[1])}</td></tr>`};
+  const tbl=`<div class="fscroll"><table class="ftab htab"><thead><tr><th ${thl}>Mes</th><th>OTB hab.</th><th>OTB €</th><th>ADR</th><th>Locked FC €</th><th>OTB/FC</th><th class="hm">OTB ${+wk.cur.slice(0,4)-1} €</th><th class="hm">Δ OTB</th><th class="hm">ADR ${+wk.cur.slice(0,4)-1}</th><th class="hm">Budget €</th></tr></thead><tbody>${ks.map(row).join('')}</tbody></table></div>`;
+  return card('Resto del año: OTB frente a forecast y año pasado','Weekly · hoja '+esc(wk.sheet),tbl);
+}
+function wkHtml(wk){if(!wk||!wk.months||!wk.cur)return'';return wkCloseHtml(wk)+wkFcHtml(wk)+wkYearHtml(wk)}
 
 /* ---------- 1 · Rooms Flash: revenue por segmento frente a Budget y año anterior ---------- */
 function rfLine(k,p){
@@ -512,7 +709,7 @@ function roomsMount(){
   const old=document.getElementById('nvRooms');if(old)old.remove();
   let rf=h.rf&&h.rf.last,bud=0;
   try{if(rf){const P=gl('hPeriod')(),mk=+rf.d.slice(5,7);if(P&&P.m===mk&&!P.ytd){const b=gl('hRef')('budget26',P.m,P.m,P.L.d/gl('hdim')(P.L.y,P.m));bud=b?b.rr:0}}}catch(e){}
-  const html=rfHtml(rf,bud)+starHtml(h.star);
+  const html=wkHtml(h.wk)+rfHtml(rf,bud)+starHtml(h.star);
   if(!html)return;
   host.insertAdjacentHTML('beforeend','<div class="hwrap" id="nvRooms" style="padding-top:0">'+html+'</div>');
 }
@@ -535,7 +732,7 @@ function hook(){
     if(typeof RENDERERS!=='undefined'&&RENDERERS.forecast&&RENDERERS.forecast.__nv)ok++}catch(e){}
   return ok>=2;
 }
-root.__NV2={rfHtml,starHtml,fbCompute,fbHtml,rfLine,after:function(){const v=document.body.dataset.view;try{if(v==='rooms')roomsMount();else if(v==='forecast')fbMount()}catch(e){console.warn('nv after',e)}}};
+root.__NV2={wkHtml,wkCloseHtml,wkFcHtml,wkYearHtml,rfHtml,starHtml,fbCompute,fbHtml,rfLine,after:function(){const v=document.body.dataset.view;try{if(v==='rooms')roomsMount();else if(v==='forecast')fbMount()}catch(e){console.warn('nv after',e)}}};
 
 })();
 

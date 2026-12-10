@@ -8,6 +8,8 @@
 (function(){
 'use strict';
 const root=typeof window!=='undefined'?window:globalThis;
+// Lectores de zip/xlsx del index.html (no son globales: se exponen vía __GX)
+const puZip=(...a)=>root.__GX.puZip(...a),puCol=(...a)=>root.__GX.puCol(...a),puUnesc=(...a)=>root.__GX.puUnesc(...a);
 const p2=n=>String(n).padStart(2,'0');
 const R1=x=>Math.round(x*10)/10,R2=x=>Math.round(x*100)/100;
 const MES_EN={January:1,February:2,March:3,April:4,May:5,June:6,July:7,August:8,September:9,October:10,November:11,December:12};

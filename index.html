@@ -2840,7 +2840,7 @@ async function b27Read(file,colOk,list){
     const s=sheets.find(x=>re.test(x.name)&&x.path);if(!s)continue;
     const xml=await z.get(s.path.startsWith('/')?s.path.slice(1):'xl/'+s.path);if(!xml)continue;const g={};
     for(const m of xml.matchAll(/<c r="([A-Z]+)(\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)){
-      const r=+m[2];if(r>135||m[4]==null)continue;const c=puCol(m[1]);if(c>170||!(c===2||c===3||(colOk?colOk(c):(c>=18&&[0,3,6].includes((c-18)%13)))))continue;
+      const r=+m[2];if(r>135||m[4]==null)continue;const c=puCol(m[1]);if(c>260||!(c===2||c===3||(colOk?colOk(c):(c>=18&&[0,3,6].includes((c-18)%13)))))continue;
       const t=/\bt="(\w+)"/.exec(m[3]),v=/<v>([\s\S]*?)<\/v>/.exec(m[4]);let val=null;
       if(t&&t[1]==='s'&&v)val=ss[+v[1]];else if(t&&t[1]==='inlineStr'){const x=/<t[^>]*>([\s\S]*?)<\/t>/.exec(m[4]);val=x?puUnesc(x[1]):null}
       else if(t&&(t[1]==='e'||t[1]==='b'))val=null;else if(t&&t[1]==='str')val=v?puUnesc(v[1]):null;else if(v){const f=parseFloat(v[1]);val=isFinite(f)?f:null}
@@ -2902,15 +2902,17 @@ Object.assign(window,{b27Open,b27Handle,b27Commit});
 // El Excel trae tres grupos de columnas por hoja: Total Period (nov+dic), November y December. Se elige el grupo por NOMBRE de mes, nunca por posición.
 const FC_SH=[['tot',/^QRLKM/],['rooms',/^Rooms Totals/],['fb',/^F&B Department Totals/],['cb',/^C&B Totals/],['jara',/^Restaurant1/],['azul',/^Bar1/],['pool',/^Bar2/],['esc',/^Bar3/],['raq',/^Bar4/],['rs',/^Room Service/]];
 const FC_MN={january:1,february:2,march:3,april:4,may:5,june:6,july:7,august:8,september:9,october:10,november:11,december:12};
-const fcCols=c=>c>=5&&c<=70;
-async function fcIsFc(file){try{if(!/\.xlsx$/i.test(file.name))return false;const g=(await b27Read(file,fcCols,[['rooms',/^Rooms Totals/]])).rooms||{};return Object.values(g[10]||{}).some(v=>/^Total Period/i.test(String(v)))}catch(e){return false}}
+const fcCols=c=>c>=5&&c<=260;
+async function fcIsFc(file){try{if(!/\.xlsx$/i.test(file.name))return false;const g=(await b27Read(file,fcCols,[['rooms',/^Rooms Totals/]])).rooms||{};const h10=g[10]||{},h11=g[11]||{};if(Object.values(h10).some(v=>/^Total Period/i.test(String(v))))return true;return Object.keys(h10).some(c=>FC_MN[String(h10[c]).trim().toLowerCase()]&&/^Forecast/i.test(String(h11[c]||'')))}catch(e){return false}}
 function fcParse(sh,name){
   if(!sh.rooms)throw new Error('No encuentro la hoja «Rooms Totals». ¿Es el P&L mensual con Forecast?');
-  const h=sh.rooms[10]||{},t11=sh.rooms[11]||{},grp=[];let tp=0;
+  const R={annual:false},h=sh.rooms[10]||{},t11=sh.rooms[11]||{},grp=[];let tp=0;
   Object.keys(h).map(Number).sort((a,b)=>a-b).forEach(c=>{const t=String(h[c]).trim().toLowerCase();if(FC_MN[t])grp.push({m:FC_MN[t],c});else if(/^total period/.test(t))tp=c});
   if(!grp.length)throw new Error('No encuentro columnas de mes (November, December…) en la cabecera.');
+  // P&L anual (12 meses): los meses ya cerrados salen como Actual en la columna Forecast; solo se usa desde el último mes cerrado según la fecha del nombre del archivo (12Dec2026 → nov+dic), como el formato anterior. Sin fecha en el nombre: nov+dic.
+  if(grp.length>=6){const dn=/(?:^|[^0-9])\d{1,2}([A-Za-z]{3})\d{4}/.exec(name||''),mm=dn&&Object.keys(FC_MN).find(k=>k.slice(0,3)===dn[1].toLowerCase()),em=mm?FC_MN[mm]:12,i0=Math.max(1,em-1);for(let i=grp.length-1;i>=0;i--)if(grp[i].m<i0)grp.splice(i,1);R.annual=true}
   const find=(g,label,pre)=>{if(!g)return null;for(const r of Object.keys(g).map(Number).sort((a,b)=>a-b)){const row=g[r];if(row[2]===label&&(!pre||String(row[3]||'').startsWith(pre)))return row}return null};
-  const R={months:{},chk:{}},sc=[['f',0],['p',3],['b',6],['a',9]],num=v=>typeof v==='number'?Math.round(v*100)/100:0;
+  R.months={};R.chk={};const sc=[['f',0],['p',3],['b',6],['a',9]],num=v=>typeof v==='number'?Math.round(v*100)/100:0;
   grp.forEach(({m,c})=>{
     if(!/Forecast/i.test(String(t11[c]||''))||!/Budget/i.test(String(t11[c+6]||''))||!/Actual/i.test(String(t11[c+9]||'')))throw new Error('Las cabeceras del grupo de '+Object.keys(FC_MN)[m-1]+' no son Forecast / Budget / Actual.');
     const o={f:{},p:{},b:{},a:{}},put=(k,row)=>{if(row)sc.forEach(([s,d])=>{o[s][k]=num(row[c+d])})};
@@ -2924,7 +2926,7 @@ function fcParse(sh,name){
   // controles: suma de meses = Total Period; F&B = suma de venues
   if(tp&&sh.tot){const rw=find(sh.tot,'Total Operating Revenue');if(rw){const s=ms.reduce((t,m)=>t+R.months[m].f.tot,0);R.chk.tp=Math.abs(s-num(rw[tp]))<2}}
   R.chk.fbv=ms.map(m=>{const f=R.months[m].f,sv=['jara','azul','pool','esc','raq','rs','cb'].reduce((t,k)=>t+(f[k]||0),0);return{m,fb:f.fb,sv,ok:Math.abs(f.fb-sv)<2}});
-  const d=/^(\d{1,2})([A-Za-z]{3})(\d{4})/.exec(name||'');R.label=d?d[1]+' '+d[2].toLowerCase():'';
+  const d=/(?:^|[^0-9])(\d{1,2})([A-Za-z]{3})(\d{4})/.exec(name||'');R.label=d?d[1]+' '+d[2].toLowerCase():'';
   R.months_list=ms;return R;
 }
 let FC_ST=null;
@@ -2936,7 +2938,7 @@ async function fcHandle(file){
     const MN=['','ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
     const li=R.months_list.map(mm=>{const f=R.months[mm].f;return`<li class="ok">✓ <b>${MN[mm]}</b> · ${fmtNum(f.sold)} hab. vendidas · Rooms ${fmtNum(f.rev)} € · ADR ${hn(f.sold?f.rev/f.sold:0,2)} € · F&amp;B ${fmtNum(f.fb||0)} € · total hotel ${fmtNum(f.tot)} €</li>`}).join('');
     const bad=R.chk.fbv.filter(x=>!x.ok),tpk=R.chk.tp;
-    body.innerHTML=`<ul class="fchk">${li}${tpk===false?'<li class="ko">✗ La suma de meses no cuadra con «Total Period».</li>':'<li class="ok">✓ Suma de meses = Total Period</li>'}
+    body.innerHTML=`<ul class="fchk">${li}${tpk===false?'<li class="ko">✗ La suma de meses no cuadra con «Total Period».</li>':tpk===true?'<li class="ok">✓ Suma de meses = Total Period</li>':''}
     ${bad.length?'<li class="ko">✗ F&amp;B ≠ suma de venues en '+bad.map(x=>MN[x.m]).join(', ')+'</li>':'<li class="ok">✓ F&amp;B del hotel = suma de venues (Jara, Azul, Pool, Escondido, Racquet, Room Service, banquetes)</li>'}
     ${HOT.ref&&HOT.ref.fc26?'<li class="ko">Sustituye al forecast guardado ('+escapeHTML(HOT.ref.fc26.src)+')</li>':''}</ul>
     <p class="fp">Se lee solo el grupo de cada mes (no «Total Period»). Este forecast pasa a ser el único en toda la app.</p>

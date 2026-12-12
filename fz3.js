@@ -47,6 +47,30 @@ function curve(){
 }
 
 /* ---------- F&B: gasto por habitación ocupada, por venue y día de la semana (últimas 4 semanas, mediana) ---------- */
+/* ---------- calendario festivo (España/Andalucía) y efecto medido en los propios datos ---------- */
+const HOLX={},HOLC={}; // festivos traídos de la web (Nager.Date) por año; caché de conjuntos
+const isoD=d=>d.toISOString().slice(0,10),addDt=(d,n)=>new Date(d.getTime()+n*864e5);
+function easter(Y){const a=Y%19,b=Math.floor(Y/100),c=Y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=(h+l-7*m+114)%31+1;return new Date(Date.UTC(Y,mo-1,da,12))}
+function holidays(Y){if(HOLC[Y])return HOLC[Y];const s=new Set([Y+'-01-01',Y+'-01-06',Y+'-02-28',Y+'-05-01',Y+'-08-15',Y+'-10-12',Y+'-11-01',Y+'-12-06',Y+'-12-08',Y+'-12-25']),e=easter(Y);[-3,-2].forEach(n=>s.add(isoD(addDt(e,n))));(HOLX[Y]||[]).forEach(k=>s.add(k));return HOLC[Y]=s}
+function holLoad(){if(typeof fetch!=='function')return;[2025,2026,2027].forEach(Y=>{if(HOLX[Y]!==undefined)return;HOLX[Y]=[];try{fetch('https://date.nager.at/api/v3/PublicHolidays/'+Y+'/ES').then(r=>r.ok?r.json():[]).then(a=>{HOLX[Y]=(a||[]).filter(h=>h.global||(h.counties||[]).indexOf('ES-AN')>=0).map(h=>h.date);delete HOLC[Y]}).catch(()=>{})}catch(e){}})}
+// 'xmas' = 23-dic a 6-ene (vacaciones escolares y Navidad) · 'fest' = Semana Santa, festivo o puente · 'norm' = día normal
+function dayClass(k){
+  const Y=+k.slice(0,4),m=+k.slice(5,7),d=+k.slice(8);if((m===12&&d>=23)||(m===1&&d<=6))return'xmas';
+  const e=easter(Y);if(k>=isoD(addDt(e,-7))&&k<=isoD(addDt(e,1)))return'fest';
+  const hs=holidays(Y);if(hs.has(k))return'fest';
+  const dt=new Date(k+'T12:00:00Z'),w=dt.getUTCDay();if((w===1&&hs.has(isoD(addDt(dt,1))))||(w===5&&hs.has(isoD(addDt(dt,-1)))))return'fest';
+  return'norm';
+}
+// efecto: gasto por habitación ocupada ese día ÷ el normal del mismo día de la semana (±4 semanas, solo días normales); mediana, encogida si hay pocos días
+function festEffect(VD,vs,h){
+  const ks=Object.keys(VD).filter(k=>h[k]&&h[k].so>0&&!h[k].est).sort(),out={},cls={};ks.forEach(k=>cls[k]=dayClass(k));
+  vs.forEach(v=>{const rat=k=>VD[k][v]/h[k].so,base=k=>{const t=dn(k),w=dow(k),s=ks.filter(q=>q!==k&&cls[q]==='norm'&&dow(q)===w&&Math.abs(dn(q)-t)<=28&&VD[q][v]>0).map(rat);return s.length>=2?med(s):null},e={};
+    ['fest','xmas'].forEach(c=>{const r=[];ks.forEach(k=>{if(cls[k]!==c||!(VD[k][v]>0))return;const b=base(k);if(b>0)r.push(rat(k)/b)});if(r.length>=3){const m=med(r),n=r.length;e[c]={n,raw:m,f:Math.max(.85,Math.min(1.6,1+(m-1)*n/(n+4)))}}});out[v]=e});
+  return out;
+}
+function feOf(sp,v,k){const c=dayClass(k);if(c==='norm')return 1;const e=(sp.fe||{})[v]||{},q=e[c]||(c==='xmas'?e.fest:null);return q?q.f:1}
+holLoad();
+
 function spend(VD){
   const h=H().days||{},vs=(X().getVenues?X().getVenues():[]).filter(v=>!isBq(v));
   const all0=realDays().filter(k=>VD[k]),pool=all0.slice(-28),last=pool[pool.length-1];
@@ -54,12 +78,15 @@ function spend(VD){
   const S={},closed={};
   vs.forEach(v=>{S[v]=[0,1,2,3,4,5,6].map(dw=>ratio(pool,v,dw));const r14=pool.filter(k=>k>addD(last,-14));closed[v]=r14.length>=7&&sum(r14.map(k=>VD[k][v]))<=0});
   // fiabilidad: los últimos 14 días, cada uno previsto con sus habitaciones reales y el gasto de las 4 semanas anteriores
-  const bt=[];all0.slice(-14).forEach(k=>{const pr=all0.filter(q=>q<k&&q>=addD(k,-28));if(pr.length<14)return;let p=0,a=0;vs.forEach(v=>{p+=(ratio(pr,v,dow(k))||0)*h[k].so;a+=VD[k][v]});if(a>0)bt.push({k,p,a})});
+  const bt=[];all0.slice(-14).forEach(k=>{const pr=all0.filter(q=>q<k&&q>=addD(k,-28));if(pr.length<14)return;let p=0,a=0;const pv={},av={};vs.forEach(v=>{const pp=(ratio(pr,v,dow(k))||0)*h[k].so;pv[v]=pp;av[v]=VD[k][v];p+=pp;a+=VD[k][v]});if(a>0)bt.push({k,p,a,pv,av})});
+  const bv={};bt.forEach(b=>{vs.forEach(v=>{const x=bv[v]=bv[v]||{p:0,a:0};x.p+=b.pv[v]||0;x.a+=b.av[v]||0})});
+  const corrV={};vs.forEach(v=>{const x=bv[v];if(x&&x.a>0&&bt.length>=7){const bi=(x.p-x.a)/x.a;corrV[v]=1/(1+Math.max(-.25,Math.min(.25,bi*bt.length/(bt.length+10))))}});
+  const fe=festEffect(VD,vs,h);
   const mape=bt.length?sum(bt.map(b=>Math.abs(b.p-b.a)/b.a))/bt.length:null,bias=bt.length?(sum(bt.map(b=>b.p))-sum(bt.map(b=>b.a)))/sum(bt.map(b=>b.a)):0;
   const corr=1/(1+Math.max(-.2,Math.min(.2,bias*bt.length/(bt.length+10))));
   // aperturas programadas (dato del F&B): Jara abre cenas desde el 19-dic. Su gasto por habitación se toma de un periodo con cenas abiertas (1-11 oct), no de las últimas semanas sin cenas
   const open=[];OPEN_PLAN.forEach(p=>{const v=vs.find(x=>p.v.test(x));if(!v)return;const ks=Object.keys(VD).filter(k=>k>=p.ref[0]&&k<=p.ref[1]&&h[k]&&h[k].so>0&&VD[k][v]>0),so=sum(ks.map(k=>h[k].so));if(ks.length>=5&&so>0)open.push({v,from:p.from,to:p.to,r:sum(ks.map(k=>VD[k][v]))/so,n:ks.length,ref:p.ref})});
-  return{S,closed,vs,mape,bias,corr,nbt:bt.length,last,open};
+  return{S,closed,vs,mape,bias,corr,corrV,fe,nbt:bt.length,last,open};
 }
 const OPEN_PLAN=[{v:/jara/i,from:'2026-12-19',to:'2026-12-31',ref:['2026-10-01','2026-10-11']}];
 
@@ -72,7 +99,7 @@ function monthDays(Y,M,fromDay){
   return out;
 }
 function fbDays(days,M,Y){ // gasto por habitación × habitaciones, venue a venue
-  const sp=C.sp;days.forEach(x=>{x.fb=0;sp.vs.forEach(v=>{const s=sp.S[v]?sp.S[v][x.dow]:null;const o=(sp.open||[]).find(q=>q.v===v&&x.k>=q.from&&x.k<=q.to),val=o?o.r*x.rn:sp.closed[v]||!(s>0)?0:s*x.rn*sp.corr;x.ven[v]=val;x.fb+=val})});
+  const sp=C.sp;days.forEach(x=>{x.fb=0;sp.vs.forEach(v=>{const s=sp.S[v]?sp.S[v][x.dow]:null;const o=(sp.open||[]).find(q=>q.v===v&&x.k>=q.from&&x.k<=q.to),fe=feOf(sp,v,x.k),cv=sp.corrV&&sp.corrV[v]!=null?sp.corrV[v]:sp.corr,val=o?o.r*x.rn*fe:sp.closed[v]||!(s>0)?0:s*x.rn*cv*fe;x.ven[v]=val;x.fb+=val})});
 }
 function bqDays(days,Y,M,rem){ // banquetes que quedan: en las fechas de eventos si las hay; si no, donde haya grupos
   const v=C.bq;if(!v)return;const E=(H().ref||{}).ev,W={};let tw=0;
@@ -180,6 +207,12 @@ function score(){
     const L=dn(k)-dn(s.a),b=B[bk(L)]=B[bk(L)]||{n:0,rn:0,rnb:0,fb:0,fbb:0,fbn:0};b.n++;b.rn+=Math.abs(q[1]-a.so)/a.so;b.rnb+=(q[1]-a.so)/a.so;if(a.fb>0&&q[3]>0){b.fbn++;b.fb+=Math.abs(q[3]-a.fb)/a.fb;b.fbb+=(q[3]-a.fb)/a.fb}})})});
   return B;
 }
+// por venue: lo previsto cada día (foto de cada día) frente a lo que facturó; error ponderado y sesgo
+function scoreVen(){
+  const z=(H().fzl||{}).snaps||{},VD=venDaily(),R={};
+  Object.keys(z).forEach(sd=>{const S=z[sd];Object.keys(S).forEach(mk=>{const s=S[mk];if(!s.dd||!s.vn||!s.a)return;s.dd.forEach(q=>{if(!q[4])return;const k=mk.slice(0,4)+'-'+q[0];if(k<=s.a||!VD[k])return;s.vn.forEach((v,i)=>{const p=q[4][i]||0,a=VD[k][v]||0;if(p<=0&&a<=0)return;const o=R[v]=R[v]||{n:0,p:0,a:0,e:0,rec:[]};o.n++;o.p+=p;o.a+=a;o.e+=Math.abs(p-a);o.rec.push([k,p,a])})})})});
+  return R;
+}
 function hn(v,d){return(X().hn||(x=>Math.round(x)))(v,d||0)}
 function pc(v){return v==null||!isFinite(v)?'—':(v>=0?'+':'−')+hn(Math.abs(v)*100,1)+'%'}
 function html(run){
@@ -190,6 +223,11 @@ function html(run){
     trk=Object.keys(z).sort().filter(d=>z[d][mk]&&z[d][mk].bl).map(d=>{const b=z[d][mk].bl;return`<tr><td class="vn">${d.slice(8)}/${d.slice(5,7)}</td><td>${hn(b.rn)}</td><td>${hn(b.rv)}</td><td>${hn(b.fb)}</td><td>${pc(b.rv/cur.RV-1)}</td></tr>`}).join('')
       +`<tr class="tot"><td class="vn">Hoy</td><td>${hn(cur.RN)}</td><td>${hn(cur.RV)}</td><td>${hn(cur.fb?cur.fb.val:0)}</td><td></td></tr>`+(ihg?`<tr><td class="vn">Forecast IHG</td><td>—</td><td>${hn(ihg.rv)}</td><td>${hn(ihg.fb)}</td><td>${pc(ihg.rv/cur.RV-1)}</td></tr>`:'')}
   const nPace=sum(cv.map(c=>c.n));
+  const fE=(sp.fe||{}),fv=Object.keys(fE).filter(v=>fE[v].fest||fE[v].xmas),SV=scoreVen(),svk=Object.keys(SV);
+  const fcell=q=>q?`${pc(q.f-1)} <small>(${q.n} días${Math.abs(q.raw-q.f)>.005?'; medido '+pc(q.raw-1):''})</small>`:'—';
+  const fsr=fv.map(v=>`<tr><td class="vn">${v}</td><td>${fcell(fE[v].fest)}</td><td>${fcell(fE[v].xmas)}</td></tr>`).join('');
+  const svr=svk.map(v=>{const o=SV[v];return`<tr><td class="vn">${v}</td><td>${o.n}</td><td>${o.a>0?hn(o.e/o.a*100,1)+'%':'—'}</td><td>${o.a>0?pc((o.p-o.a)/o.a):'—'}</td><td>${sp.corrV&&sp.corrV[v]!=null?'×'+hn(sp.corrV[v],2):'—'}</td></tr>`}).join('');
+  const fsb=`<div><b>Festivos y vacaciones</b><p class="hnote">Calendario de España y Andalucía (festivos, puentes, Semana Santa y 23-dic a 6-ene, traídos de la web con respaldo propio). El efecto se mide en tus datos de 2026: gasto por habitación ocupada ese día ÷ el normal del mismo día de la semana. Se aplica a los días que quedan del mismo tipo; con pocos días medidos se encoge hacia 1. Navidad se estima con el 1-6 de enero porque no hay detalle diario de diciembre del año pasado.</p>${fsr?`<div class="fscroll"><table class="ftab htab"><thead><tr><th>Venue</th><th>Festivo o puente</th><th>Navidad (23-dic a 6-ene)</th></tr></thead><tbody>${fsr}</tbody></table></div>`:'<p class="hnote">Aún no hay días festivos medidos con detalle por venue.</p>'}${svr?`<div class="fscroll" style="margin-top:8px"><table class="ftab htab"><thead><tr><th>Venue</th><th>Días medidos</th><th>Error</th><th>Sesgo</th><th>Corrección aplicada</th></tr></thead><tbody>${svr}</tbody></table></div><p class="hnote">Previsto (foto de cada día) frente a facturado, por venue. La corrección sale de los últimos 14 días, venue a venue.</p>`:'<p class="hnote">El seguimiento por venue empieza a acumularse desde hoy: cada día se guarda lo previsto por venue y se compara con lo que facture.</p>'}</div>`;
   const ef=q=>q?`${q.use?'<b>':''}${pc(q.raw)}${q.use?'</b>':''} <small>(${q.n})</small>`:'—';
   const wr=Object.keys(C.we).map(v=>{const e=C.we[v];return`<tr><td class="vn">${v==='_RN'?'Habitaciones':v}</td><td>${v==='_RN'?'—':e.out?'Exterior':'Interior'}</td>${WXC.map(c=>`<td>${ef(e[c])}</td>`).join('')}</tr>`}).join('');
   const fd=[];R.slice(0,2).forEach(r=>(r.d3||[]).forEach(d=>{if(d.wxd)fd.push(d)}));
@@ -201,6 +239,7 @@ function html(run){
   <div><b>Curva de pickup</b> <small>(${nPace} medidas desde las subidas del PickUp)</small><div class="fscroll"><table class="ftab htab"><thead><tr><th>Antelación</th><th>Días medidos</th><th>Medido</th><th>Usado</th></tr></thead><tbody>${rows}</tbody></table></div><p class="hnote">Real final ÷ lo que había en libros a esa antelación. Con pocos días medidos pesa el punto de partida; cada PickUp que subes la afina.</p></div>
   <div><b>F&amp;B por habitación ocupada</b><p class="hnote">Últimos 14 días previstos con sus habitaciones reales: error medio <b>${sp.mape!=null?hn(sp.mape*100,1)+'%':'—'}</b>, sesgo ${pc(sp.bias)} (${sp.nbt} días). Corrección aplicada ×${hn(sp.corr,3)}.${C.sp.vs.filter(v=>sp.closed[v]).length?' Cerrados ahora: '+C.sp.vs.filter(v=>sp.closed[v]).join(', ')+'.':''}</p>
   <b>Lo previsto día a día frente a lo real</b>${sc?`<div class="fscroll"><table class="ftab htab"><thead><tr><th>Antelación</th><th>Días</th><th>Error hab.</th><th>Sesgo hab.</th><th>Error F&amp;B</th><th>Sesgo F&amp;B</th></tr></thead><tbody>${sc}</tbody></table></div>`:'<p class="hnote">Empieza a medirse con la primera publicación de hoy: cada publicación guarda la previsión de cada día y se compara cuando llega el Flash de ese día.</p>'}</div>
+  ${fsb}
   ${wxb}
   ${trk?`<div><b>Cierre del mes en curso, publicación a publicación</b><div class="fscroll"><table class="ftab htab"><thead><tr><th>Foto</th><th>Hab.</th><th>Room rev.</th><th>F&amp;B</th><th>vs hoy</th></tr></thead><tbody>${trk}</tbody></table></div></div>`:''}
   </div></div>`;

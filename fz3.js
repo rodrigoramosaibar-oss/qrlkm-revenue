@@ -57,8 +57,11 @@ function spend(VD){
   const bt=[];all0.slice(-14).forEach(k=>{const pr=all0.filter(q=>q<k&&q>=addD(k,-28));if(pr.length<14)return;let p=0,a=0;vs.forEach(v=>{p+=(ratio(pr,v,dow(k))||0)*h[k].so;a+=VD[k][v]});if(a>0)bt.push({k,p,a})});
   const mape=bt.length?sum(bt.map(b=>Math.abs(b.p-b.a)/b.a))/bt.length:null,bias=bt.length?(sum(bt.map(b=>b.p))-sum(bt.map(b=>b.a)))/sum(bt.map(b=>b.a)):0;
   const corr=1/(1+Math.max(-.2,Math.min(.2,bias*bt.length/(bt.length+10))));
-  return{S,closed,vs,mape,bias,corr,nbt:bt.length,last};
+  // aperturas programadas (dato del F&B): Jara abre cenas desde el 19-dic. Su gasto por habitación se toma de un periodo con cenas abiertas (1-11 oct), no de las últimas semanas sin cenas
+  const open=[];OPEN_PLAN.forEach(p=>{const v=vs.find(x=>p.v.test(x));if(!v)return;const ks=Object.keys(VD).filter(k=>k>=p.ref[0]&&k<=p.ref[1]&&h[k]&&h[k].so>0&&VD[k][v]>0),so=sum(ks.map(k=>h[k].so));if(ks.length>=5&&so>0)open.push({v,from:p.from,to:p.to,r:sum(ks.map(k=>VD[k][v]))/so,n:ks.length,ref:p.ref})});
+  return{S,closed,vs,mape,bias,corr,nbt:bt.length,last,open};
 }
+const OPEN_PLAN=[{v:/jara/i,from:'2026-12-19',to:'2026-12-31',ref:['2026-10-01','2026-10-11']}];
 
 /* ---------- reparto de un mes en días ---------- */
 function monthDays(Y,M,fromDay){
@@ -69,7 +72,7 @@ function monthDays(Y,M,fromDay){
   return out;
 }
 function fbDays(days,M,Y){ // gasto por habitación × habitaciones, venue a venue
-  const sp=C.sp;days.forEach(x=>{x.fb=0;sp.vs.forEach(v=>{const s=sp.S[v]?sp.S[v][x.dow]:null;const val=sp.closed[v]||!(s>0)?0:s*x.rn*sp.corr;x.ven[v]=val;x.fb+=val})});
+  const sp=C.sp;days.forEach(x=>{x.fb=0;sp.vs.forEach(v=>{const s=sp.S[v]?sp.S[v][x.dow]:null;const o=(sp.open||[]).find(q=>q.v===v&&x.k>=q.from&&x.k<=q.to),val=o?o.r*x.rn:sp.closed[v]||!(s>0)?0:s*x.rn*sp.corr;x.ven[v]=val;x.fb+=val})});
 }
 function bqDays(days,Y,M,rem){ // banquetes que quedan: en las fechas de eventos si las hay; si no, donde haya grupos
   const v=C.bq;if(!v)return;const E=(H().ref||{}).ev,W={};let tw=0;
@@ -163,7 +166,7 @@ function month(r,ctx){
   if(!cur){const dw=applyWx(days);Object.keys(dw).forEach(v=>{if(r.ven[v]){r.ven[v].val=Math.max(0,r.ven[v].val+dw[v]);fbSum+=dw[v]}});info.wx=sum(Object.values(dw))}
   // F&B hotel = suma de venues (en el mes en curso: lo real del Flash + lo que queda de cada venue)
   const remV=sum(days.map(d=>d.fb||0));
-  const fbv=cur?mt.fb+remV:fbSum;
+  const fbv=fbSum; // el total de F&B es exactamente la suma de venues (en el mes en curso nunca baja de lo ya facturado en el Flash)
   if(!r.fb)r.fb={val:0,ws:{},vals:{},mape:.1};r.fb.val=Math.max(cur?mt.fb:0,fbv);r.fb.ws={sv:1};r.fb.vals=Object.assign({},r.fb.vals,{sv:r.fb.val});r.fb.mape=cur?Math.max(.01,(remV/Math.max(1,r.fb.val))*.2):Math.max(.05,r.rn.mape);
   r.banqCut=0;
   r.d3=days.map(d=>Object.assign(d,{add:d.rn-d.otb}));

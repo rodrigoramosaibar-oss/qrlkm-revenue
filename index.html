@@ -932,7 +932,7 @@ body.skin-glass.pal-kimpton.mode-light:not(.mobHome) .main{padding-bottom:104px}
 <div id="rooms" class="view"></div>
 <div id="otb" class="view"></div><div id="rsv" class="view"></div>
 <div id="wx" class="view"></div>
-<div id="pu" class="view"></div><div id="fz" class="view"></div><div id="m2" class="view"></div><div id="dq" class="view"></div><script src="insights.js?v=3"></script><script src="fz3.js?v=3"></script><script src="motor2.js?v=3"></script><script src="grc.js?v=2"></script><script src="datos.js?v=3"></script><script src="nuevos.js?v=3"></script>
+<div id="pu" class="view"></div><div id="fz" class="view"></div><div id="m2" class="view"></div><div id="dq" class="view"></div><script src="insights.js?v=3"></script><script src="fz3.js?v=4"></script><script src="motor2.js?v=3"></script><script src="grc.js?v=2"></script><script src="datos.js?v=3"></script><script src="nuevos.js?v=3"></script>
 <div id="entry" class="view" data-edit><div class="entry">
 <section class="formPanel"><h2>Entrada diaria</h2><p class="small" style="margin-bottom:.9rem">Carga el revenue por venue. Puedes sumar importes con +, por ejemplo 120+35,50+18.</p><div class="formGrid" id="dailyForm"></div><div class="totalLine"><span>Total día</span><b id="formTotal">0,00K€</b></div><label style="display:block;margin:.9rem 0 .3rem;font-size:.8rem;color:var(--muted)">Comentario del día (notas de turno, incidencias)</label><textarea id="dayCommentBox" style="width:100%;min-height:5rem" placeholder="Qué pasó hoy: eventos, clima, incidencias…" onchange="saveDayComment(this.value)"></textarea><button class="btn primary wide" onclick="saveDay()">Guardar día y recalcular</button>
 <details class="paste"><summary>Pegar varios días desde Excel</summary><p class="small" style="margin:.4rem 0 .6rem">Una fila por día: <code>Día, Venue1, Venue2, ...</code> separados por tabulador o punto y coma, en el orden de las columnas de la tabla.</p><textarea id="pasteArea" placeholder="1&#9;2649,55&#9;651,13&#9;949,98"></textarea><button class="btn primary wide" style="margin-top:.6rem" onclick="importPaste()">Importar filas pegadas</button><div class="small" id="pasteResult" style="margin-top:.5rem"></div></details>
@@ -2962,9 +2962,9 @@ Object.assign(window,{fcHandle,fcCommit});
 const GX_M=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
 const EV_ST={Definite:'D',Tentative:'T',Prospect:'P'},EV_STN={D:'Definite',T:'Tentative',P:'Prospect'};
 const EV_PRIOR={D:1,T:.5,P:.2};
-const EV_STOP=new Set(['group','grupo','navidad','cena','dinner','christmas','birthday','celebration','gala','event','eventos','pax','meeting','lunch','almuerzo','hotel','hotels','resort','empresa','business','executive','leadership','viajes','spain','espana','years','eve','open','bar','with','coctel','cocktail','breakfast']);
+const EV_STOP=new Set(['marbella','salud','group','grupo','navidad','cena','dinner','christmas','birthday','celebration','gala','event','eventos','pax','meeting','lunch','almuerzo','hotel','hotels','resort','empresa','business','executive','leadership','viajes','spain','espana','years','eve','open','bar','with','coctel','cocktail','breakfast']);
 const gxWords=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>=4&&!/^\d/.test(w)&&!EV_STOP.has(w));
-function evMatch(acc,line){const a=gxWords(acc);if(!a.length)return false;const b=gxWords(line);return a.some(w=>b.includes(w))}
+function evMatch(acc,line){const a=gxWords(acc);if(!a.length)return false;const b=gxWords(line);return a.some(w=>b.some(x=>x===w||(w.length>=6&&x.length>=6&&w.slice(0,5)===x.slice(0,5))))}
 function evW(cls){const c=String(cls||'').toLowerCase();
   if(/breakfast|desayuno/.test(c))return .5;if(/break|coffee/.test(c))return .25;if(/dinner|cena/.test(c)&&!/cocktail/.test(c))return 1.4;if(/lunch|almuerzo/.test(c))return 1;
   if(/cocktail|cóctel|open bar|welcome/.test(c))return .7;return 0}
@@ -3038,21 +3038,40 @@ function evUnit(){ // €/pax-ponderado calibrado cruzando los eventos con las l
 }
 function gpK(ctx){ // lo realmente facturado en banquetes / lo que decía Group Pace, en meses cerrados
   if(ctx._k)return ctx._k;const G=HOT.ref&&HOT.ref.gp,V=ctx.V,L=ctx.L,bv=Object.keys(V).find(v=>/banquet/i.test(v));let k={k:1,n:0,rows:[]};
-  if(G&&bv&&L.y===G.year){const rs=[];for(let m=1;m<L.m;m++){const g=G.m[m],x=V[bv][m];if(!g||!x||x.n<hdim(L.y,m)*0.4)continue;const gb=g.rows.reduce((s,l)=>s+l[3],0);if(gb<5000)continue;rs.push(x.t/gb);k.rows.push({m,gp:gb,real:x.t})}
+  if(G&&bv&&L.y===G.year){const rs=[];for(let m=1;m<L.m;m++){const g=G.m[m],x=V[bv][m];if(!g||!x||x.n<hdim(L.y,m)*0.4)continue;const gb=g.rows.reduce((s,l)=>s+l[3]+(l[4]||0),0);if(gb<5000)continue;rs.push(x.t/gb);k.rows.push({m,gp:gb,real:x.t})}
     if(rs.length){const s=rs.slice().sort((a,b)=>a-b),med=s[Math.floor(s.length/2)];k.n=rs.length;k.med=med;k.k=Math.max(.2,Math.min(1.6,1+(med-1)*rs.length/(rs.length+2)))}}
   return ctx._k=k;
 }
-// banquetes esperables de Group Pace + eventos para un mes. fromDay>0: solo lo que queda tras ese día del mes en curso
+// Día (o rango de días) del mes M que dice el nombre de una línea de Group Pace: «(09-13/12/2026)», «16/12/2026», «28-31 Dec». También Nochebuena, Navidad (brunch) y Nochevieja en diciembre.
+function gpDays(name,M){
+  const s=String(name||'');let r,a=0,b=0,m=0;
+  if(r=s.match(/(\d{1,2})\s*[-–]\s*(\d{1,2})\s*[\/.]\s*(\d{1,2})(?:\s*[\/.]\s*\d{2,4})?/)){a=+r[1];b=+r[2];m=+r[3]}
+  else if(r=s.match(/(\d{1,2})\s*[\/.]\s*(\d{1,2})\s*[\/.]\s*\d{2,4}/)){a=b=+r[1];m=+r[2]}
+  else if(r=s.match(/(\d{1,2})\s*[-–]\s*(\d{1,2})\s+(?:de\s+)?(ene|jan|feb|mar|abr|apr|may|jun|jul|ago|aug|sep|oct|nov|dic|dec)/i)){a=+r[1];b=+r[2];m=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'].indexOf(r[3].toLowerCase().replace('jan','ene').replace('apr','abr').replace('aug','ago').replace('dec','dic'))+1}
+  if(a>0&&b>=a&&b<=31)return m===M?[a,b]:null;
+  if(M===12){if(/nochevieja|new\s*year|\bnye\b/i.test(s))return[31,31];if(/nochebuena|christmas\s*eve|chri\w*mas\s*eve/i.test(s))return[24,24];if(/brunch/i.test(s)&&/chri\w*mas|navidad/i.test(s))return[25,25]}
+  return null;
+}
+// banquetes esperables de Group Pace + eventos para un mes. fromDay>0 (mes en curso): lo que queda tras ese día.
+// Group Pace = banqueting + meeting rental (el room rental se factura en Banquetes). En el mes en curso lo firmado cuenta aunque no case con el calendario:
+// lo que queda = grupos con fecha futura + (grupos pasados o sin fecha − lo ya facturado). Sin factor de calibración (solo en meses futuros).
 function evBq(Y,M,fromDay,ctx){
   const R=HOT.ref||{},G=R.gp&&R.gp.year===Y?R.gp:null,E=R.ev;if(!G&&!E)return null;
-  const key=Y+'-'+wxP(M),gm=G&&G.m[M],K=gpK(ctx),k=K.k,U=evUnit(),P=evProb();
+  const key=Y+'-'+wxP(M),gm=G&&G.m[M],K=gpK(ctx),k=fromDay>0?1:K.k,U=evUnit(),P=evProb();
   const evs=E?E.rows.filter(r=>r[2].slice(0,7)===key):[],lines=gm?gm.rows:[],mt=lines.map(l=>evs.filter(r=>evMatch(r[0],l[0]))),used=new Set();mt.forEach(a=>a.forEach(r=>used.add(r)));
-  let gpv=0,n=0;lines.forEach((l,i)=>{const bq=l[3]*k;if(!(bq>0))return;if(!fromDay||(mt[i].length&&mt[i].every(r=>+r[2].slice(8)>fromDay))){gpv+=bq;n++}});
+  let gpv=0,n=0,billed=0,pool=0,fut=0;const det=[];
+  const bv=ctx&&ctx.V&&Object.keys(ctx.V).find(v=>/banquet/i.test(v));if(fromDay>0&&bv)billed=(ctx.V[bv][M]||{t:0}).t||0;
+  lines.forEach((l,i)=>{const v=(l[3]||0)+(l[4]||0);if(!(v>0))return;
+    if(!fromDay){gpv+=v*k;n++;det.push({n:l[0],v,c:'f'});return}
+    const dd=gpDays(l[0],M),ed=mt[i].map(r=>+r[2].slice(8));let c='u';
+    if(dd)c=dd[0]>fromDay?'f':dd[1]<=fromDay?'p':'u';else if(ed.length)c=ed.every(d=>d>fromDay)?'f':ed.every(d=>d<=fromDay)?'p':'u';
+    if(c==='f'){fut+=v;n++}else pool+=v;det.push({n:l[0],v,c})});
+  if(fromDay>0){const rest=Math.max(0,pool-billed);gpv=fut+rest;det.forEach(d=>{d.c=d.c==='f'?'futuro':d.c==='p'?'ya facturado':'sin fecha'});}
   const val={D:0,T:0,P:0},cnt={D:0,T:0,P:0};let nv=0;
   evs.filter(r=>!used.has(r)&&(!fromDay||+r[2].slice(8)>fromDay)).forEach(r=>{const w=evW(r[1]);if(!w)return;if(!(r[4]>0)){nv++;return}val[r[5]]+=r[4]*w*U.unit*k;cnt[r[5]]++});
   const firm=gpv+val.D,exp=gpv+val.D+val.T*P.T.p+val.P*P.P.p;
   if(!(gpv>0)&&!(val.D+val.T+val.P>0))return null;
-  return{gpv,n,val,cnt,nv,firm,exp,k,U,P,key};
+  return{gpv,n,val,cnt,nv,firm,exp,k,U,P,key,det,billed,pool,fut};
 }
 // ---- carga ----
 let GP_ST=null;
@@ -3092,7 +3111,7 @@ function gpCards(run){
   const bq=r=>{const k=Object.keys(r.ven).find(v=>/banquet/i.test(v));return k?r.ven[k]:null},ctx={V:run.V,L:run.L},K=gpK(ctx),U=evUnit(),P=evProb();
   const rows=run.res.map(r=>{const e=evBq(r.Y,r.M,r.h===0?run.L.d:0,ctx),b=bq(r);if(!e)return`<tr><td class="vn">${months[r.M-1]} ${r.Y}</td><td colspan="6">Sin datos de grupos ni eventos</td></tr>`;
     return`<tr><td class="vn">${months[r.M-1]} ${r.Y}${r.h===0?' <small>(lo que queda)</small>':''}</td><td>${fzEur(e.gpv)}</td><td>${e.cnt.D}·${fzEur(e.val.D)}</td><td>${e.cnt.T}·${fzEur(e.val.T)}</td><td>${e.cnt.P}·${fzEur(e.val.P)}</td><td><b>${fzEur(e.exp)}</b></td><td>${b?fzEur(b.val)+(b.evUp>0?' <small>(+'+fzEur(b.evUp)+' por lo firmado)</small>':''):'—'}</td></tr>`}).join('');
-  const t1=`<div class="fscroll"><table class="ftab htab"><thead><tr><th>Mes</th><th>Group Pace € (banqueting)</th><th>Eventos Definite nº·€</th><th>Tentative nº·€</th><th>Prospect nº·€</th><th>Esperado € (ponderado)</th><th>Forecast banquetes €</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const t1=`<div class="fscroll"><table class="ftab htab"><thead><tr><th>Mes</th><th>Group Pace € (banqueting + room rental)</th><th>Eventos Definite nº·€</th><th>Tentative nº·€</th><th>Prospect nº·€</th><th>Esperado € (ponderado)</th><th>Forecast banquetes €</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   const cr=K.rows.map(x=>`<tr><td class="vn">${months[x.m-1]}</td><td>${fzEur(x.gp)}</td><td>${fzEur(x.real)}</td><td>${hn(x.real/x.gp,2)}</td></tr>`).join('');
   const t2=K.rows.length?`<div class="fscroll"><table class="ftab htab"><thead><tr><th>Mes cerrado</th><th>Group Pace banqueting € (neto)</th><th>Banquetes facturados en la app €</th><th>Real / Group Pace</th></tr></thead><tbody>${cr}</tbody></table></div>`:'';
   const notes=[];

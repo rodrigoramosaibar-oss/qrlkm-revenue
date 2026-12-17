@@ -221,16 +221,45 @@ function starHtml(){
 
 
 /* ================= control: venues F&B = Flash, día a día ================= */
+// Diferencia «pequeña»: cada día y el neto del mes no pasan de FB_TOL €. Se avisa sin bloquear y el propietario puede aprobarla.
+const FB_TOL=50;
+const fbKey=M=>(DT().config||{}).year+'-'+pad(M);
+const E2=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const E0=v=>Math.abs(v||0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
 function fbCheck(){
   const h=H().days||{},D=DT(),pv=X().parseValue||(x=>Number(x)||0),vs=X().getVenues?X().getVenues():[],Y=(D.config||{}).year,M=+(D.config||{}).month;if(!Y||!M)return null;
   const bad=[];let fl=0,vn=0;
   (D.annualDaily||[]).forEach(r=>{if(+r.Mes!==M)return;const k=kk(Y,M,+r['Día']),a=h[k];if(!a||!(a.fb>0))return;const v=sum(vs.map(x=>pv(r[x])||0));fl+=a.fb;vn+=v;if(Math.abs(v-a.fb)>2)bad.push({d:+r['Día'],v,f:a.fb})});
-  return{bad,fl,vn,M};
+  const ap=(H().fbOk||{})[fbKey(M)],okd=(ap&&ap.days)||{};
+  const open=bad.filter(b=>okd[b.d]!==Math.round((b.v-b.f)*100));   // si la cifra cambia después de aprobar, vuelve el aviso
+  const small=open.every(b=>Math.abs(b.v-b.f)<=FB_TOL)&&Math.abs(sum(open.map(b=>b.v-b.f)))<=FB_TOL;
+  return{bad,open,small,ap:bad.length>open.length?ap:null,fl,vn,M};
+}
+function fbDetail(c){
+  const td='style="padding:.2rem .7rem .2rem 0;text-align:right;white-space:nowrap"';
+  return`<details style="margin-top:.35rem"><summary style="cursor:pointer;font-weight:700">Revisar día a día</summary><table style="border-collapse:collapse;margin-top:.3rem"><tr><th ${td}>Día</th><th ${td}>Venues</th><th ${td}>Flash</th><th ${td}>Diferencia</th><th ${td}></th></tr>${c.bad.map(b=>`<tr><td ${td}>${b.d}</td><td ${td}>${E0(b.v)}</td><td ${td}>${E0(b.f)}</td><td ${td}><b>${E2(b.v-b.f)}</b></td><td ${td}>${c.open.includes(b)?(Math.abs(b.v-b.f)>FB_TOL?'Volver a subir':'Pendiente'):'Aprobado'}</td></tr>`).join('')}</table></details>`;
+}
+function fbActions(c){
+  if(!X().IS_OWNER)return'';
+  const st='style="margin:.45rem .5rem 0 0"';
+  return(c.open.length&&c.small?`<button class="btn primary" ${st} onclick="__INS.fbApprove(true)">Aprobar y quitar aviso</button>`:'')+(c.ap?`<button class="btn" ${st} onclick="__INS.fbApprove(false)">Deshacer aprobación</button>`:'');
+}
+async function fbApprove(yes){
+  const x=X(),h=H(),c=fbCheck();if(!x.IS_OWNER||!x.HOT_EDIT||!c)return;
+  if(yes&&!c.small)return;
+  const days={};if(yes)c.bad.forEach(b=>{if(!c.open.includes(b)||Math.abs(b.v-b.f)<=FB_TOL)days[b.d]=Math.round((b.v-b.f)*100)});
+  h.fbOk=h.fbOk||{};h.fbOk[fbKey(c.M)]={days,by:(x.PUB&&x.PUB.name)||'',at:new Date().toISOString()};
+  x.HST.dirty=true;await x.hotDraftSave();
+  const redraw=()=>{mount();if(root.DatosUI&&document.body.dataset.view==='dq')root.DatosUI.render()};
+  redraw();
+  if(x.ghConfigured&&x.ghConfigured())await x.hotelPublish();
+  else if(x.toast)x.toast('Guardado en este dispositivo. Pulsa «Publicar datos» para compartirlo.',8000);
 }
 function chkHtml(){
   const c=fbCheck();if(!c||!c.bad.length)return'';
-  const ds=c.bad.map(b=>b.d),rng=ds.length>2&&ds[ds.length-1]-ds[0]===ds.length-1?ds[0]+'–'+ds[ds.length-1]:ds.join(', ');
-  return`<section class="card hcard insCard insWarn" id="insChk"><div class="cardBody"><b>Los venues no cuadran con el Revenue Flash (${MS[c.M-1]}).</b> Días ${rng}: los venues suman ${K(c.vn)} y el Flash ${K(c.fl)} (${SG(c.vn-c.fl)}). ${c.bad.every(b=>b.v===0)?'A esos días les falta el reparto por venue: vuelve a subir el Revenue Flash de cada uno (o el del último día, que reparte los anteriores).':'Revisa esos días en Entrada diaria o vuelve a subir su Flash.'}</div></section>`;
+  if(!c.open.length)return'';   // todo aprobado: el aviso desaparece (se puede deshacer en Estado de datos)
+  const ds=c.open.map(b=>b.d),rng=ds.length>2&&ds[ds.length-1]-ds[0]===ds.length-1?ds[0]+'–'+ds[ds.length-1]:ds.join(', ');
+  return`<section class="card hcard insCard insWarn" id="insChk"><div class="cardBody"><b>${c.small?'Diferencia pequeña':'Los venues no cuadran'} con el Revenue Flash (${MS[c.M-1]}).</b> Días ${rng}: neto ${E2(sum(c.open.map(b=>b.v-b.f)))}. ${c.open.every(b=>b.v===0)?'A esos días les falta el reparto por venue: vuelve a subir el Revenue Flash de cada uno (o el del último día, que reparte los anteriores).':c.small?'No bloquea la publicación.':'Revisa esos días en Entrada diaria o vuelve a subir su Flash.'}${fbDetail(c)}${fbActions(c)}</div></section>`;
 }
 /* ================= montaje ================= */
 const CSS=`.insCard{margin-bottom:1rem}.insCard .cardBody{padding:1rem 1.2rem}
@@ -270,5 +299,5 @@ function mount(){
 }
 root.__INS={after(){setTimeout(mount,0)},mount,
   set(grp,k,val){if(grp==='star')ST.star=+val;else ST[grp][k]=val;mount()},
-  day(k){ST.cal=ST.cal===k?null:k;mount()},fbCheck,v:3};
+  day(k){ST.cal=ST.cal===k?null:k;mount()},fbCheck,fbDetail,fbActions,fbApprove,v:4};
 })(window);

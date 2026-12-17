@@ -112,17 +112,19 @@ function audit(){
   add('warn','Budget ≠ Forecast',same.length?'Idénticos en '+same.join(', ')+': revisa que el Budget no se haya pisado':'Son cifras distintas en todos los meses',!same.length);
   // 4 Minibar fuera de F&B y venues vs forecast del mes
   try{
-    const vs=getVenues(),mini=vs.filter(v=>/mini\s*-?\s*bar/i.test(v));
+    const X=window.__GX||{},D=window.DATA||{},vs=X.getVenues(),mini=vs.filter(v=>/mini\s*-?\s*bar/i.test(v));
     add('warn','Minibar fuera de F&B',mini.length?'Aparece como venue: '+esc(mini.join(', ')):'No está entre los venues de F&B',!mini.length);
-    const M=Number(DATA.config.month),f=f0(M);
-    if(f&&DATA.config.year===2026){const o=monthObjectives(M);let sum=0,sc='';
+    const M=Number(D.config.month),f=f0(M);
+    if(f&&D.config.year===2026){const o=X.monthObjectives(M);let sum=0,sc='';
       vs.forEach(v=>{const x=o[v]||{};const k=Object.keys(x).find(n=>/^Forecast/i.test(n));if(k){sum+=Number(x[k])||0;sc=k}});
       const d=Math.round(sum-f.fb);
       add('warn','F&B por venues = F&B del hotel ('+MN[M-1]+')',Math.abs(d)<2?'Suma '+Math.round(sum).toLocaleString('es-ES')+' € = forecast hotel':'Venues suman '+Math.round(sum).toLocaleString('es-ES')+' € frente a '+Math.round(f.fb).toLocaleString('es-ES')+' € del hotel ('+(d>0?'+':'')+d.toLocaleString('es-ES')+' €). Comprueba venues sin mapear',Math.abs(d)<2)}
   }catch(e){add('warn','Venues de F&B','No se pudo comprobar: '+esc(e.message),false)}
-  // 5 venues F&B = Revenue Flash, día a día (si falta el reparto de algún día, el F&B de los venues sale corto)
-  try{const c=window.__INS&&window.__INS.fbCheck&&window.__INS.fbCheck();if(c){const ds=c.bad.map(b=>b.d);
-    add('crit','Venues F&B = Revenue Flash ('+MN[c.M-1]+')',ds.length?'No cuadran los días '+ds.join(', ')+': venues '+Math.round(c.vn).toLocaleString('es-ES')+' € frente a '+Math.round(c.fl).toLocaleString('es-ES')+' € del Flash. Vuelve a subir el Revenue Flash de esos días':'Cuadran todos los días del mes ('+Math.round(c.fl).toLocaleString('es-ES')+' €)',!ds.length)}}catch(e){}
+  // 5 venues F&B = Revenue Flash, día a día. Diferencia pequeña = aviso aprobable; grande = bloquea
+  try{const I=window.__INS,c=I&&I.fbCheck&&I.fbCheck();if(c){const t='Venues F&B = Revenue Flash ('+MN[c.M-1]+')',eur=v=>Math.round(v).toLocaleString('es-ES')+' €';
+    if(!c.bad.length)add('crit',t,'Cuadran todos los días del mes ('+eur(c.fl)+')',true);
+    else if(!c.open.length)add('warn',t,'Diferencias aprobadas por '+esc(c.ap.by)+' el '+fd(c.ap.at)+I.fbDetail(c)+I.fbActions(c),true);
+    else add(c.small?'warn':'crit',t,(c.small?'Diferencia pequeña (no bloquea)':'No cuadran')+' los días '+c.open.map(b=>b.d).join(', ')+': venues '+eur(c.vn)+' frente a '+eur(c.fl)+' del Flash en el mes'+(c.small?'':'. Vuelve a subir el Revenue Flash de esos días')+I.fbDetail(c)+I.fbActions(c),false)}}catch(e){console.warn('fbCheck',e)}
   return out;
 }
 function auditHtml(){

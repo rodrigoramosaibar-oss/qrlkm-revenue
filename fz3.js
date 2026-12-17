@@ -142,10 +142,31 @@ function blend(vals,h,floor,keys){
   return{val:Math.max(floor||0,s/sw),ws,mape:Math.max(0.02,mp*0.8)};
 }
 
+/* ---------- ritmo: qué parte del objetivo del mes «toca» llevar el día ld ---------- */
+function ensure(key){const h=H(),x=X(),ck=key+'|'+((h.pu||{}).asof||'')+'|'+Object.keys(h.days||{}).length+'|'+((h.wx||{}).upd||'');if(!C||C.t!==ck){const VD=venDaily();C={t:ck,VD,curve:curve(),cap:cap(),sp:spend(VD),we:wxEffects(VD),wf:wxFc(),bq:(x.getVenues?x.getVenues():[]).find(isBq)}}}
+// Peso de cada día = habitaciones × gasto por habitación del venue (festivos y aperturas programadas incluidos);
+// días vividos con las habitaciones reales, días que faltan con las previstas. Banquetes: por fechas de eventos (o grupos).
+// Devuelve {venue: fracción 0-1}; sin datos para un venue no lo incluye y la app sigue con el reparto lineal.
+function pace(Y,M,ld){
+  const h=H().days||{},x=X();if(!x.getVenues||!x.PU_I||!(ld>0)||ld>=dim(Y,M)||!Object.keys(h).length)return null;
+  const annual=(D().annualDaily||[]).filter(r=>+r.Mes===M&&+r['Día']<=ld);
+  ensure('pace|'+annual.length+'|'+ld);
+  const sp=C.sp,rest=monthDays(Y,M,ld+1);fbDays(rest,M,Y);
+  const rnAvg=med(Object.keys(h).filter(k=>h[k].so>0&&!h[k].est).sort().slice(-28).map(k=>h[k].so))||0,out={};
+  sp.vs.forEach(v=>{let a=0;for(let d=1;d<=ld;d++){const k=kk(Y,M,d),so=h[k]&&h[k].so>0?h[k].so:rnAvg,s=sp.S[v]?sp.S[v][dow(k)]:0,o=(sp.open||[]).find(q=>q.v===v&&k>=q.from&&k<=q.to),cv=sp.corrV&&sp.corrV[v]!=null?sp.corrV[v]:sp.corr,fe=feOf(sp,v,k);
+      a+=o?o.r*so*fe:sp.closed[v]||!(s>0)?0:s*so*cv*fe}
+    const b=sum(rest.map(d=>d.ven[v]||0));if(a+b>0)out[v]=a/(a+b)});
+  const bq=C.bq,E=(H().ref||{}).ev;
+  if(bq){const W={},mk=Y+'-'+pad(M);if(E&&E.rows)E.rows.forEach(r=>{if(r[2].slice(0,7)===mk)W[r[2]]=(W[r[2]]||0)+(r[4]||10)*({D:1,T:.5,P:.2}[r[5]]||0)});
+    if(!sum(Object.values(W))){const pu=H().pu||{},PU=pu.years&&pu.years[Y];for(let d=1;d<=dim(Y,M);d++){const r=PU&&PU.d[kk(Y,M,d)];if(r)W[kk(Y,M,d)]=r[x.PU_I.rnG]||0}}
+    const t=sum(Object.values(W));if(t>0)out[bq]=sum(Object.keys(W).filter(k=>+k.slice(8)<=ld).map(k=>W[k]))/t}
+  return out;
+}
+
 /* ---------- ajuste de un mes del motor ---------- */
 function month(r,ctx){
   const x=X(),h=H(),L=ctx.L,Y=r.Y,M=r.M,cur=r.h===0;
-  const ck=L.key+'|'+((h.pu||{}).asof||'')+'|'+Object.keys(h.days||{}).length+'|'+((h.wx||{}).upd||'');if(!C||C.t!==ck){const VD=venDaily();C={t:ck,VD,curve:curve(),cap:cap(),sp:spend(VD),we:wxEffects(VD),wf:wxFc(),bq:(x.getVenues?x.getVenues():[]).find(isBq)}}
+  ensure(L.key);
   const vs=x.getVenues?x.getVenues():[],old={RN:r.RN,RV:r.RV,fb:r.fb?r.fb.val:null,ven:{}};vs.forEach(v=>{if(r.ven[v])old.ven[v]=r.ven[v].val});
   const mt=cur?x.hAgg(M,L.d):{so:0,rr:0,fb:0};
   const days=monthDays(Y,M,cur?L.d+1:1);fbDays(days,M,Y);
@@ -244,5 +265,5 @@ function html(run){
   ${trk?`<div><b>Cierre del mes en curso, publicación a publicación</b><div class="fscroll"><table class="ftab htab"><thead><tr><th>Foto</th><th>Hab.</th><th>Room rev.</th><th>F&amp;B</th><th>vs hoy</th></tr></thead><tbody>${trk}</tbody></table></div></div>`:''}
   </div></div>`;
 }
-root.FZ3={month,html,score,curve:()=>C&&C.curve,info:()=>C,NAME,ERR,v:3};
+root.FZ3={month,pace,html,score,curve:()=>C&&C.curve,info:()=>C,NAME,ERR,v:3};
 })(typeof window!=='undefined'?window:globalThis);

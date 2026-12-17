@@ -3734,8 +3734,10 @@ function computeValidations(){
   rows.forEach(r=>getVenues().forEach(v=>{if(Number(r[v])<0)negatives.push(`${r.Fecha} · ${v} (${money2(r[v])})`)}));
   if(negatives.length)issues.push({level:'error',text:`Valores negativos detectados (revisa si son correcciones intencionadas): ${negatives.join(' · ')}.`});
   let s=calcState();
+  const obM=monthObjectives(DATA.config.month); // venue cerrado = forecast del mes a 0 y sin facturación: no se alerta
+  const cerrado=o=>{const f=Object.entries(obM[o.Outlet]||{}).filter(e=>/^Forecast/i.test(e[0]));return !o.Real&&f.length>0&&f.every(e=>Number(e[1])===0)};
   s.outlets.forEach(o=>{
-    if(o['% Ritmo']<0.6&&lastDay>3)issues.push({level:'error',text:`${o.Outlet} está muy por debajo de ritmo (${pct(o['% Ritmo'])}). Requiere atención inmediata.`});
+    if(!cerrado(o)&&o['% Ritmo']<0.6&&lastDay>3)issues.push({level:'error',text:`${o.Outlet} está muy por debajo de ritmo (${pct(o['% Ritmo'])}). Requiere atención inmediata.`});
   });
   let scs=scenariosForMonth(DATA.config.month);
   scs.forEach(sc=>{

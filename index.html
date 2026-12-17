@@ -1141,7 +1141,9 @@ function calcState(){
   DATA.annualDaily.forEach(r=>{let m=Number(r.Mes),d=Number(r['Día']);if(m<mSel||(m===mSel&&d<=lastDay)){let t=rowTotal(r);ytdRevenue+=t;venues.forEach(v=>ytdReal[v]+=parseValue(r[v]))}});
   let ytdObjective=venues.reduce((s,v)=>s+ytdObjectiveForVenue(v,sc,lastDay),0),ytdConsec=ytdObjective?ytdRevenue/ytdObjective:0,ytdGap=ytdRevenue-ytdObjective;
   let ytdLY=venues.reduce((s,v)=>s+ytdLYForVenue(v,lastDay),0),ytdVsLY=ytdLY?ytdRevenue/ytdLY:0;
-  let projectedTotal=lastDay?revenue/lastDay*monthD:0,projectedPct=totalObjective?projectedTotal/totalObjective:0,projectedGap=projectedTotal-totalObjective;
+  // cierre previsto = el mismo del motor (real + lo que queda de cada venue); lineal solo si no hay motor para ese mes
+  let fcClose=null;try{dkRunGet();const mf=DK.mf;if(mf&&mf.ven&&mf.M===mSel&&mf.Y===DATA.config.year&&lastDay&&lastDay<monthD)fcClose=Math.max(revenue,venues.reduce((t,v)=>t+(mf.ven[v]?mf.ven[v].val:real[v]),0))}catch(e){}
+  let projectedTotal=fcClose!=null?fcClose:lastDay?revenue/lastDay*monthD:0,projectedPct=totalObjective?projectedTotal/totalObjective:0,projectedGap=projectedTotal-totalObjective;
   let dayRows=rows.filter(r=>Number(r['Día'])<=lastDay&&rowTotal(r)>0);
   let bestDay=dayRows.length?dayRows.reduce((a,b)=>rowTotal(b)>rowTotal(a)?b:a):null;
   let worstDay=dayRows.length?dayRows.reduce((a,b)=>rowTotal(b)<rowTotal(a)?b:a):null;
@@ -1149,7 +1151,7 @@ function calcState(){
     let o=Number(obj[v]?.[sc]||0),oCmp=Number(obj[v]?.[cmp]||0),days=Number(obj[v]?.DiasApertura||monthD),r=real[v]||0,should=o*share(v,days),ritmo=should?r/should:0,pend=Math.max(o-r,0),rem=Math.max(days-Math.min(lastDay,days),0),objDia=o/days,paceDia=rem?pend/rem:0,ytdObj=ytdObjectiveForVenue(v,sc,lastDay),ytdRev=ytdReal[v]||0,ly=lyMonthlyFor(v,mSel),lyShould=ly/monthD*lastDay;
     return{Outlet:v,Objetivo:o,ObjetivoComparado:oCmp,DiasApertura:days,Real:r,Deberiamos:should,Pendiente:pend,ObjetivoDiario:objDia,PaceDiario:paceDia,DiasRestantesVenue:rem,'% Objetivo':o?r/o:0,'% Ritmo':ritmo,'Gap vs ritmo':r-should,'Gap vs comparado':r-(oCmp*share(v,days)),YTDReal:ytdRev,YTDObjetivo:ytdObj,YTDGap:ytdRev-ytdObj,YTDPct:ytdObj?ytdRev/ytdObj:0,LYMes:ly,'% vs LY':lyShould?r/lyShould:0};
   });
-  return{scenario:sc,compare:cmp,totalObjective,totalCompare,totalLY,lastDay,revenue,expectedRevenue:expected,pending,remaining,needed,consec,vsPace,vsCompare,vsLY,gap,gapVsCompare,outlets,ytdRevenue,ytdObjective,ytdConsec,ytdGap,ytdLY,ytdVsLY,monthDays:monthD,projectedTotal,projectedPct,projectedGap,bestDay,worstDay};
+  return{scenario:sc,compare:cmp,totalObjective,totalCompare,totalLY,lastDay,revenue,expectedRevenue:expected,pending,remaining,needed,consec,vsPace,vsCompare,vsLY,gap,gapVsCompare,outlets,ytdRevenue,ytdObjective,ytdConsec,ytdGap,ytdLY,ytdVsLY,monthDays:monthD,projByForecast:fcClose!=null,projectedTotal,projectedPct,projectedGap,bestDay,worstDay};
 }
 
 
@@ -1190,7 +1192,7 @@ function buildVerdict(s,isYTD){
     return `Acumulado enero–${monthName().toLowerCase()} hasta el día <b>${int0(s.lastDay)}</b>: F&amp;B suma <b>${eur0(s.ytdRevenue)}</b>, el <b>${pct(s.ytdConsec)}</b> del objetivo ${escapeHTML(s.scenario)} (${eur0(s.ytdObjective)}). Va <b>${eur0(Math.abs(s.ytdGap))} ${ahead?'por encima':'por debajo'}</b> del ritmo previsto${s.ytdLY?` y está al <b>${pct(s.ytdVsLY)}</b> del año anterior`:''}.`;
   }
   const ahead=s.gap>=0;
-  return `A día <b>${int0(s.lastDay)}</b> de ${monthName().toLowerCase()} F&amp;B suma <b>${eur0(s.revenue)}</b>, el <b>${pct(s.consec)}</b> del objetivo mensual (${eur0(s.totalObjective)}). Va <b>${eur0(Math.abs(s.gap))} ${ahead?'por encima':'por debajo'}</b> del ritmo y, si mantiene la media diaria, cerraría en <b>${eur0(s.projectedTotal)}</b> (${pct(s.projectedPct)} del objetivo).${s.remaining?` Necesita <b>${eur0(s.needed)}/día</b> los ${int0(s.remaining)} días que quedan.`:''}`;
+  return `A día <b>${int0(s.lastDay)}</b> de ${monthName().toLowerCase()} F&amp;B suma <b>${eur0(s.revenue)}</b>, el <b>${pct(s.consec)}</b> del objetivo mensual (${eur0(s.totalObjective)}). Va <b>${eur0(Math.abs(s.gap))} ${ahead?'por encima':'por debajo'}</b> del ritmo y, ${s.projByForecast?'según la previsión día a día,':'si mantiene la media diaria,'} cerraría en <b>${eur0(s.projectedTotal)}</b> (${pct(s.projectedPct)} del objetivo).${s.remaining?` Necesita <b>${eur0(s.needed)}/día</b> los ${int0(s.remaining)} días que quedan.`:''}`;
 }
 function heroBar(p,tickPos){
   const scale=Math.max(1,p);
@@ -3978,6 +3980,7 @@ function mobSheet(on){const s=$('mSheet');if(!s)return;if(on===false){s.classLis
 }
 // ======================= v62 · dashboard de escritorio =======================
 const DK={per:'mes',run:null,rk:''};
+setTimeout(()=>{try{renderDashboard()}catch(e){console.warn(e)}},0); // el primer pintado ocurre antes de tener el motor
 const DKP=[['hoy','Hoy'],['sem','Semana'],['mes','Mes'],['ano','Año']];
 const DKC=['#161616','#C79A12','#2A7F8E','#B65C4A','#7A8F5B','#A9A69C'];
 const dkAx=v=>Math.abs(v)>=1000?hn(v/1000,0)+'k':hn(v,0);

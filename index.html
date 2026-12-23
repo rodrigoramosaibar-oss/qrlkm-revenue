@@ -3059,6 +3059,16 @@ function gpDays(name,M){
 }
 // Eventos propios del hotel: Nochebuena (24), Brunch de Navidad (25) y Nochevieja (31). Se facturan en Banquetes.
 function xmDay(s){s=String(s||'');if(/nochevieja|new\s*year|\bnye\b|\bnv\b/i.test(s))return 31;if(/nochebuena|chri\w*mas\s*eve/i.test(s))return 24;if(/brunch/i.test(s)&&/chri\w*mas|navidad/i.test(s))return 25;return 0}
+// Valor previsto al cierre de un evento propio: sin «pax previstos» = lo que está en libros; con ellos = pax previstos × € por pax (0 = no se cuenta).
+function xmVal(r){const o=r.otb||0,p=r.pp>0?r.pp:(r.pax>0?o/r.pax:0);if(r.pf==null)return{o,t:o,p};return{o,t:r.pf===r.pax&&!(r.pp>0)?o:r.pf*p,p}}
+async function xmSave(){
+  if(!HOT_EDIT)return;const X=HOT.ref&&HOT.ref.xm;if(!X)return;const num=id=>{const t=String(($(id)||{}).value||'').trim().replace(/\s|€/g,'');if(!t)return null;const v=parseFloat(/,/.test(t)?t.replace(/\./g,'').replace(',','.'):t);return isFinite(v)&&v>=0?v:NaN};
+  const vs=X.rows.map((r,i)=>({pf:num('xmF'+i),pp:num('xmP'+i)}));if(vs.some(v=>Number.isNaN(v.pf)||Number.isNaN(v.pp))){toast('Revisa los pax y el precio: solo números, de 0 en adelante.',6000);return}
+  const bad=X.rows.filter((r,i)=>vs[i].pf>0&&!(vs[i].pp>0)&&!(r.pax>0&&r.otb>0));if(bad.length){toast(bad.map(r=>r.n).join(', ')+': sin reservas no hay precio medio. Pon el € por pax.',7000);return}
+  X.rows.forEach((r,i)=>{if(vs[i].pf==null)delete r.pf;else r.pf=Math.round(vs[i].pf);if(vs[i].pp>0)r.pp=vs[i].pp;else delete r.pp});
+  X.upd=new Date().toISOString();FZ_BK=null;HST.dirty=true;await hotDraftSave();renderFz();toast('Previsión guardada. Pulsa «Publicar datos» para que la vean todos.',7000);
+}
+window.xmSave=xmSave;
 // Excel de reservas de Navidad y Nochevieja: se lee de su hoja resumen «Revenue on the books (neto, sin IVA)», objetivo y pax por evento.
 function xmParse(sh){
   const txt=v=>typeof v==='string'?v:'',MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
@@ -3090,13 +3100,14 @@ function evBq(Y,M,fromDay,ctx){
     const dd=gpDays(l[0],M),ed=mt[i].map(r=>+r[2].slice(8));let c='u';
     if(dd)c=dd[0]>fromDay?'f':dd[1]<=fromDay?'p':'u';else if(ed.length)c=ed.every(d=>d>fromDay)?'f':ed.every(d=>d<=fromDay)?'p':'u';
     if(c==='f'){fut+=v;n++;if(dd)put(dd[0],dd[1],v);else ed.forEach(d=>put(d,d,v/ed.length))}else{pool+=v;if(c==='u')und+=v}det.push({n:l[0],v,c})});
-  XR.forEach(r=>{const v=r.otb||0,d=+r.k.slice(8);if(!(v>0))return;if(!fromDay){gpv+=v;n++;det.push({n:r.n,v,c:'f'});return}const f=d>fromDay;if(f){fut+=v;n++;put(d,d,v)}else pool+=v;det.push({n:r.n,v,c:f?'f':'p'})});
+  let xp=0;XR.forEach(r=>{const d=+r.k.slice(8),q=xmVal(r),v=Math.min(q.o,q.t);if(!fromDay||d>fromDay){xp+=q.t-v;if(fromDay&&q.t>0)put(d,d,q.t)}else if(q.o>v){pool+=q.o-v}if(!(v>0))return; // v = en libros (nunca más que lo previsto); xp = lo que se espera que aún entre
+    if(!fromDay){gpv+=v;n++;det.push({n:r.n,v,c:'f'});return}const f=d>fromDay;if(f){fut+=v;n++}else pool+=v;det.push({n:r.n,v,c:f?'f':'p'})});
   if(fromDay>0){const rest=Math.max(0,pool-billed);gpv=fut+rest;det.forEach(d=>{d.c=d.c==='f'?'futuro':d.c==='p'?'ya facturado':'sin fecha'});}
   const val={D:0,T:0,P:0},cnt={D:0,T:0,P:0};let nv=0;
   evs.filter(r=>!used.has(r)&&(!fromDay||+r[2].slice(8)>fromDay)).forEach(r=>{const w=evW(r[1]);if(!w)return;if(!(r[4]>0)){nv++;return}val[r[5]]+=r[4]*w*U.unit*k;cnt[r[5]]++});
-  const firm=gpv+val.D,exp=gpv+val.D+val.T*P.T.p+val.P*P.P.p;
-  if(!(gpv>0)&&!(val.D+val.T+val.P>0))return null;
-  return{gpv,n,val,cnt,nv,firm,exp,k,U,P,key,det,billed,pool,fut,und,dated};
+  const firm=gpv+val.D,exp=gpv+val.D+val.T*P.T.p+val.P*P.P.p+xp;
+  if(!(gpv>0)&&!(val.D+val.T+val.P+xp>0))return null;
+  return{gpv,n,val,cnt,nv,firm,exp,k,U,P,key,det,billed,pool,fut,und,dated,xp};
 }
 function bqEv(Y,M,d){return evBq(Y,M,d,{V:fzVen(),L:hLastInfo()})}
 // ---- carga ----
@@ -3128,7 +3139,7 @@ async function gpCommit(publish){
   const S=GP_ST;if(!S)return;HOT.ref=HOT.ref||{};const upd=new Date().toISOString(),what=[];
   if(S.gp){S.gp.upd=upd;HOT.ref.gp=S.gp;what.push('Group Pace '+S.gp.year)}
   if(S.ev){const old=HOT.ref.ev;S.ev.upd=upd;if(old&&old.unitMan)S.ev.unitMan=old.unitMan;HOT.ref.ev=S.ev;HOT.ref.evh=(HOT.ref.evh||[]).slice(-7);const k={};S.ev.rows.forEach(r=>{k[evKeyOf(r)]=r[5]});HOT.ref.evh.push({at:upd,asof:wxToday(),k});what.push('Eventos '+S.ev.chk.n)}
-  if(S.xm){S.xm.upd=upd;HOT.ref.xm=S.xm;what.push('Reservas Navidad '+S.xm.rows.length)}
+  if(S.xm){const ox=((HOT.ref.xm||{}).rows)||[];S.xm.rows.forEach(r=>{const o=ox.find(q=>q.k===r.k&&q.n===r.n);if(o){if(o.pf!=null)r.pf=o.pf;if(o.pp>0)r.pp=o.pp}});S.xm.load=upd;S.xm.upd=upd;HOT.ref.xm=S.xm;what.push('Reservas Navidad '+S.xm.rows.length)}
   EV_CAL=null;FZ_BK=null;GP_ST=null;HOT.loads=(HOT.loads||[]).slice(-60);HOT.loads.push({at:upd,what:what.join(' + '),by:PUB.name});
   HST.dirty=true;await hotDraftSave();flashClose();hRender();
   if(publish){const ok=await hotelPublish();if(ok&&ghConfigured())toast(what.join(' + ')+' publicado ✓',6000)}else toast('Guardado en este dispositivo.');
@@ -3149,7 +3160,8 @@ function gpCards(run){
   if(E)notes.push(`Probabilidad de cierre: Definite 100 %, Tentative <b>${hn(P.T.p*100,0)}%</b>, Prospect <b>${hn(P.P.p*100,0)}%</b>${P.T.n+P.P.n?' (aprendida de '+(P.T.n+P.P.n)+' eventos seguidos entre cargas)':' (valores iniciales; se afinan con cada carga semanal)'}.`);
   if(E){const f=run.res.filter(r=>{const e=evBq(r.Y,r.M,r.h===0?run.L.d:0,ctx);return e&&e.nv>0});f.forEach(r=>{const e=evBq(r.Y,r.M,r.h===0?run.L.d:0,ctx);notes.push(`${months[r.M-1]}: ${e.nv} evento(s) de comida o bebida sin pax en el calendario, sin valorar.`)})}
   const man=E&&HOT_EDIT?`<div style="display:flex;gap:.5rem;align-items:end;margin:.6rem 0"><label>Fijar € por pax ponderado<input id="evUnit" type="text" inputmode="decimal" placeholder="${hn(U.unit,0)}" style="width:6rem"></label><button class="fb" onclick="evUnitSet()">Aplicar</button><small>0 o vacío = volver a la calibración automática</small></div>`:'';
-  const xt=XM?`<div class="fscroll"><table class="ftab htab"><thead><tr><th>Navidad y Nochevieja (en Banquetes)</th><th>Pax</th><th>En libros € (neto)</th><th>Objetivo €</th><th>Diferencia €</th></tr></thead><tbody>${XM.rows.map(r=>`<tr><td class="vn">${escapeHTML(r.n)} <small>${r.k.slice(8)}/${r.k.slice(5,7)}</small></td><td>${hn(r.pax)}</td><td>${fzEur(r.otb)}</td><td>${fzEur(r.obj)}</td><td>${fzEur(r.otb-r.obj)}</td></tr>`).join('')}</tbody></table></div><p class="hnote">Reservas cargadas el ${XM.upd.slice(8,10)}/${XM.upd.slice(5,7)}. Sustituyen a las líneas de esos eventos en Group Pace. El forecast cuenta lo que está en libros, no el objetivo.</p>`:'';
+  const xi=(id,v,ph,w)=>`<input id="${id}" type="text" inputmode="decimal" value="${v}" placeholder="${ph}" style="width:${w}rem">`,xv=XM?XM.rows.map(xmVal):[],xs=k=>xv.reduce((s,q)=>s+q[k],0);
+  const xt=XM?`<div class="fscroll"><table class="ftab htab"><thead><tr><th>Navidad y Nochevieja (en Banquetes)</th><th>Pax en libros</th><th>En libros € (neto)</th><th>Pax previstos al cierre</th><th>€ por pax (neto)</th><th>Previsto al cierre €</th><th>Objetivo €</th></tr></thead><tbody>${XM.rows.map((r,i)=>`<tr><td class="vn">${escapeHTML(r.n)} <small>${r.k.slice(8)}/${r.k.slice(5,7)}</small></td><td>${hn(r.pax)}</td><td>${fzEur(r.otb)}</td><td>${HOT_EDIT?xi('xmF'+i,r.pf!=null?r.pf:'','en libros',5):r.pf!=null?hn(r.pf):'—'}</td><td>${HOT_EDIT?xi('xmP'+i,r.pp>0?String(r.pp).replace('.',','):'',xv[i].p>0?hn(xv[i].p,2):'€',5):xv[i].p>0?hn(xv[i].p,2):'—'}</td><td><b>${fzEur(xv[i].t)}</b></td><td>${fzEur(r.obj)}</td></tr>`).join('')}<tr class="tot"><td class="vn">Total</td><td>${hn(XM.rows.reduce((s,r)=>s+r.pax,0))}</td><td>${fzEur(xs('o'))}</td><td></td><td></td><td><b>${fzEur(xs('t'))}</b></td><td>${fzEur(XM.rows.reduce((s,r)=>s+r.obj,0))}</td></tr></tbody></table></div>${HOT_EDIT?'<button class="fb" style="margin:.6rem 0" onclick="xmSave()">Guardar pax previstos</button>':''}<p class="hnote">Reservas cargadas el ${(XM.load||XM.upd).slice(8,10)}/${(XM.load||XM.upd).slice(5,7)}. Sustituyen a las líneas de esos eventos en Group Pace. El forecast cuenta «Previsto al cierre»: vacío = solo lo que está en libros; 0 = no se cuenta. El objetivo no entra en el forecast.</p>`:'';
   const src=`${G?'Group Pace '+G.year+' (control '+(G.asof?G.asof.slice(8)+'/'+G.asof.slice(5,7):'—')+')':''}${G&&E?' · ':''}${E?'Eventos '+E.from.slice(8)+'/'+E.from.slice(5,7)+' → '+E.to.slice(8)+'/'+E.to.slice(5,7)+' ('+E.chk.n+')':''}`;
   return hCard('Grupos y eventos',src,`${t1}<ul class="hbul">${notes.map(x=>`<li>${x}</li>`).join('')}</ul>${xt}${man}${t2}<p class="hnote">Los eventos de una cuenta que ya está en Group Pace no se suman otra vez. Las comidas de grupo en Jara, Azul o Escondido se cuentan aquí como banquete; si en la app van a su outlet, dímelo y lo separo.</p>`);
 }

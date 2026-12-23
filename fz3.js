@@ -74,21 +74,23 @@ holLoad();
 function spend(VD){
   const h=H().days||{},vs=(X().getVenues?X().getVenues():[]).filter(v=>!isBq(v));
   const all0=realDays().filter(k=>VD[k]),pool=all0.slice(-28),last=pool[pool.length-1];
-  const ratio=(set,v,dw)=>{const s=set.filter(q=>dow(q)===dw).map(q=>VD[q][v]/h[q].so),al=set.map(q=>VD[q][v]/h[q].so);return s.length>=3?med(s):med(al)};
+  const ratio=(set0,v,dw)=>{const f=set0.filter(q=>!planned(v,q)),set=f.length>=7?f:set0,s=set.filter(q=>dow(q)===dw).map(q=>VD[q][v]/h[q].so),al=set.map(q=>VD[q][v]/h[q].so);return s.length>=3?med(s):med(al)};
   const S={},closed={};
   vs.forEach(v=>{S[v]=[0,1,2,3,4,5,6].map(dw=>ratio(pool,v,dw));const r14=pool.filter(k=>k>addD(last,-14));closed[v]=r14.length>=7&&sum(r14.map(k=>VD[k][v]))<=0});
   // fiabilidad: los últimos 14 días, cada uno previsto con sus habitaciones reales y el gasto de las 4 semanas anteriores
   const bt=[];all0.slice(-14).forEach(k=>{const pr=all0.filter(q=>q<k&&q>=addD(k,-28));if(pr.length<14)return;let p=0,a=0;const pv={},av={};vs.forEach(v=>{const pp=(ratio(pr,v,dow(k))||0)*h[k].so;pv[v]=pp;av[v]=VD[k][v];p+=pp;a+=VD[k][v]});if(a>0)bt.push({k,p,a,pv,av})});
-  const bv={};bt.forEach(b=>{vs.forEach(v=>{const x=bv[v]=bv[v]||{p:0,a:0};x.p+=b.pv[v]||0;x.a+=b.av[v]||0})});
+  const bv={};bt.forEach(b=>{vs.forEach(v=>{if(planned(v,b.k))return;const x=bv[v]=bv[v]||{p:0,a:0};x.p+=b.pv[v]||0;x.a+=b.av[v]||0})});
   const corrV={};vs.forEach(v=>{const x=bv[v];if(x&&x.a>0&&bt.length>=7){const bi=(x.p-x.a)/x.a;corrV[v]=1/(1+Math.max(-.25,Math.min(.25,bi*bt.length/(bt.length+10))))}});
   const fe=festEffect(VD,vs,h);
   const mape=bt.length?sum(bt.map(b=>Math.abs(b.p-b.a)/b.a))/bt.length:null,bias=bt.length?(sum(bt.map(b=>b.p))-sum(bt.map(b=>b.a)))/sum(bt.map(b=>b.a)):0;
   const corr=1/(1+Math.max(-.2,Math.min(.2,bias*bt.length/(bt.length+10))));
   // aperturas programadas (dato del F&B): Jara abre cenas desde el 19-dic. Su gasto por habitación se toma de un periodo con cenas abiertas (1-11 oct), no de las últimas semanas sin cenas
-  const open=[];OPEN_PLAN.forEach(p=>{const v=vs.find(x=>p.v.test(x));if(!v)return;const ks=Object.keys(VD).filter(k=>k>=p.ref[0]&&k<=p.ref[1]&&h[k]&&h[k].so>0&&VD[k][v]>0),so=sum(ks.map(k=>h[k].so));if(ks.length>=5&&so>0)open.push({v,from:p.from,to:p.to,r:sum(ks.map(k=>VD[k][v]))/so,n:ks.length,ref:p.ref})});
+  const open=[];OPEN_PLAN.forEach(p=>{const v=vs.find(x=>p.v.test(x));if(!v)return;const ks=Object.keys(VD).filter(k=>k>=p.ref[0]&&k<=p.ref[1]&&h[k]&&h[k].so>0&&VD[k][v]>0),so=sum(ks.map(k=>h[k].so));if(ks.length>=5&&so>0)open.push({v,from:p.from,to:p.to,r:sum(ks.map(k=>VD[k][v]))/so,n:ks.length,ref:p.ref,off:p.off})});
   return{S,closed,vs,mape,bias,corr,corrV,fe,nbt:bt.length,last,open};
 }
-const OPEN_PLAN=[{v:/jara/i,from:'2026-12-19',to:'2026-12-31',ref:['2026-10-01','2026-10-11']}];
+const OPEN_PLAN=[{v:/jara/i,from:'2026-12-19',to:'2026-12-31',ref:['2026-10-01','2026-10-11'],off:['2026-12-24','2026-12-31']}]; // off: noches sin cenas en el venue (Nochebuena y Nochevieja se facturan en Banquetes)
+const planned=(v,k)=>OPEN_PLAN.some(p=>p.v.test(v)&&k>=p.from&&k<=p.to&&p.off.indexOf(k)<0);
+const openOf=(sp,v,k)=>(sp.open||[]).find(q=>q.v===v&&k>=q.from&&k<=q.to&&(q.off||[]).indexOf(k)<0);
 
 /* ---------- reparto de un mes en días ---------- */
 function monthDays(Y,M,fromDay){
@@ -99,14 +101,15 @@ function monthDays(Y,M,fromDay){
   return out;
 }
 function fbDays(days,M,Y){ // gasto por habitación × habitaciones, venue a venue
-  const sp=C.sp;days.forEach(x=>{x.fb=0;sp.vs.forEach(v=>{const s=sp.S[v]?sp.S[v][x.dow]:null;const o=(sp.open||[]).find(q=>q.v===v&&x.k>=q.from&&x.k<=q.to),fe=feOf(sp,v,x.k),cv=sp.corrV&&sp.corrV[v]!=null?sp.corrV[v]:sp.corr,val=o?o.r*x.rn*fe:sp.closed[v]||!(s>0)?0:s*x.rn*cv*fe;x.ven[v]=val;x.fb+=val})});
+  const sp=C.sp;days.forEach(x=>{x.fb=0;sp.vs.forEach(v=>{const s=sp.S[v]?sp.S[v][x.dow]:null;const o=openOf(sp,v,x.k),fe=feOf(sp,v,x.k),cv=sp.corrV&&sp.corrV[v]!=null?sp.corrV[v]:sp.corr,val=o?o.r*x.rn*fe:sp.closed[v]||!(s>0)?0:s*x.rn*cv*fe;x.ven[v]=val;x.fb+=val})});
 }
-function bqDays(days,Y,M,rem){ // banquetes que quedan: en las fechas de eventos si las hay; si no, donde haya grupos
-  const v=C.bq;if(!v)return;const E=(H().ref||{}).ev,W={};let tw=0;
+function bqDays(days,Y,M,rem,dated){ // banquetes que quedan: en las fechas de eventos si las hay; si no, donde haya grupos
+  const v=C.bq;if(!v)return;const fx={};let tf=0;days.forEach(x=>{const a=(dated||{})[x.d]||0;fx[x.k]=a;tf+=a});if(tf>rem){days.forEach(x=>{fx[x.k]*=rem/tf});tf=rem}rem-=tf; // primero, lo que tiene fecha
+  const E=(H().ref||{}).ev,W={};let tw=0;
   if(E&&E.rows)E.rows.forEach(r=>{if(r[2].slice(0,7)===Y+'-'+pad(M)){const w=(r[4]||10)*({D:1,T:.5,P:.2}[r[5]]||0);W[r[2]]=(W[r[2]]||0)+w}});
   days.forEach(x=>{tw+=W[x.k]||0});
   if(!tw){const pu=H().pu||{},PU=pu.years&&pu.years[Y],I=X().PU_I||{};days.forEach(x=>{const r=PU&&PU.d[x.k];W[x.k]=r?(r[I.rnG]||0):0;tw+=W[x.k]})}
-  days.forEach(x=>{const s=tw>0?rem*(W[x.k]||0)/tw:0;x.ven[v]=s;x.fb+=s});
+  days.forEach(x=>{const s=fx[x.k]+(tw>0?rem*(W[x.k]||0)/tw:0);x.ven[v]=s;x.fb+=s});
 }
 
 
@@ -153,13 +156,14 @@ function pace(Y,M,ld){
   ensure('pace|'+annual.length+'|'+ld);
   const sp=C.sp,rest=monthDays(Y,M,ld+1);fbDays(rest,M,Y);
   const rnAvg=med(Object.keys(h).filter(k=>h[k].so>0&&!h[k].est).sort().slice(-28).map(k=>h[k].so))||0,out={};
-  sp.vs.forEach(v=>{let a=0;for(let d=1;d<=ld;d++){const k=kk(Y,M,d),so=h[k]&&h[k].so>0?h[k].so:rnAvg,s=sp.S[v]?sp.S[v][dow(k)]:0,o=(sp.open||[]).find(q=>q.v===v&&k>=q.from&&k<=q.to),cv=sp.corrV&&sp.corrV[v]!=null?sp.corrV[v]:sp.corr,fe=feOf(sp,v,k);
+  sp.vs.forEach(v=>{let a=0;for(let d=1;d<=ld;d++){const k=kk(Y,M,d),so=h[k]&&h[k].so>0?h[k].so:rnAvg,s=sp.S[v]?sp.S[v][dow(k)]:0,o=openOf(sp,v,k),cv=sp.corrV&&sp.corrV[v]!=null?sp.corrV[v]:sp.corr,fe=feOf(sp,v,k);
       a+=o?o.r*so*fe:sp.closed[v]||!(s>0)?0:s*so*cv*fe}
     const b=sum(rest.map(d=>d.ven[v]||0));if(a+b>0)out[v]=a/(a+b)});
   const bq=C.bq,E=(H().ref||{}).ev;
   if(bq){const W={},mk=Y+'-'+pad(M);if(E&&E.rows)E.rows.forEach(r=>{if(r[2].slice(0,7)===mk)W[r[2]]=(W[r[2]]||0)+(r[4]||10)*({D:1,T:.5,P:.2}[r[5]]||0)});
     if(!sum(Object.values(W))){const pu=H().pu||{},PU=pu.years&&pu.years[Y];for(let d=1;d<=dim(Y,M);d++){const r=PU&&PU.d[kk(Y,M,d)];if(r)W[kk(Y,M,d)]=r[x.PU_I.rnG]||0}}
-    const t=sum(Object.values(W));if(t>0)out[bq]=sum(Object.keys(W).filter(k=>+k.slice(8)<=ld).map(k=>W[k]))/t}
+    const e=x.bqEv?x.bqEv(Y,M,ld):null,q=e?e.und*ld/dim(Y,M):0,a=e?e.pool-e.und+q:0,b=e?e.fut+e.und-q+e.exp-e.gpv:0; // con Group Pace, en euros y por fecha de cada grupo
+    const t=sum(Object.values(W));if(a>0&&b>0)out[bq]=a/(a+b);else if(t>0)out[bq]=sum(Object.keys(W).filter(k=>+k.slice(8)<=ld).map(k=>W[k]))/t}
   return out;
 }
 
@@ -197,7 +201,7 @@ function month(r,ctx){
     const ihg0=Object.prototype.hasOwnProperty.call(vals,'f')&&!(vals.f>0);
     let val,why='';
     if(cur){
-      if(bq){const ev=o.ev,remOld=Math.max(0,(o.val||0)-done[v]);const rem=ev?Math.max(0,ev.exp):(r.gRem>0?remOld:0);bqDays(days,Y,M,rem);val=done[v]+rem;why=ev?'eventos y grupos en libros':(r.gRem>0?'grupos en libros':'sin grupos ni eventos: no se prevé más')}
+      if(bq){const ev=o.ev,remOld=Math.max(0,(o.val||0)-done[v]);const rem=ev?Math.max(0,ev.exp):(r.gRem>0?remOld:0);bqDays(days,Y,M,rem,ev&&ev.dated);val=done[v]+rem;why=ev?'eventos y grupos en libros':(r.gRem>0?'grupos en libros':'sin grupos ni eventos: no se prevé más')}
       else{const rem=sum(vdays.map(d=>d.ven[v]||0));val=done[v]+rem;if(C.sp.closed[v])why='cerrado (14 días sin facturar)'}
     }else{
       if(ihg0||(C.sp.closed[v]&&r.h===1&&!(vals.f>0))){val=0;why=ihg0?'cerrado según el forecast IHG':'cerrado';days.forEach(d=>{d.fb-=d.ven[v]||0;d.ven[v]=0})}

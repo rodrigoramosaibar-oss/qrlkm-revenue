@@ -304,6 +304,9 @@ body.not-owner [data-own]{display:none!important}
 .loginBox .err{color:#FF8A98;font-size:.82rem;min-height:1.2rem}
 .loginBox .keep{display:flex;align-items:center;gap:.6rem;font-size:.8rem;color:rgba(255,255,255,.7);text-transform:none;letter-spacing:0;font-weight:400}
 .loginBox .keep input{width:auto;margin:0}
+.lgStep{display:grid;gap:1rem}.lgStep[hidden]{display:none}
+.loginBox .pinIn{-webkit-text-security:disc;text-align:center;font-size:2rem;letter-spacing:.7em;padding:.7rem 0 .7rem .7em;width:100%}
+.loginBox .pinAlt{background:none;color:rgba(255,255,255,.75);font-weight:400;text-decoration:underline;text-underline-offset:.2em;padding:.5rem;font-size:.84rem;letter-spacing:0}
 .loadingNote{font-size:.78rem;color:rgba(255,255,255,.5)}
 .toast{position:fixed;left:50%;bottom:1.4rem;transform:translateX(-50%);background:var(--hdr);color:#fff;padding:.8rem 1.2rem;font-size:.84rem;border-left:4px solid var(--hi);z-index:150;max-width:90vw;box-shadow:0 8px 30px rgba(0,0,0,.3);display:none}
 .toast.show{display:block}
@@ -831,12 +834,20 @@ body.skin-glass.pal-kimpton.mode-light:not(.mobHome) .main{padding-bottom:104px}
   <div class="loginBox">
     <img data-logo="lock" alt="Kimpton Los Monteros Marbella">
     <h1>QRLKM Revenue Control</h1>
+    <div class="lgStep" id="lgCode">
     <p>Acceso para el equipo directivo. Elige tu nombre e introduce el código personal que te ha facilitado Rodrigo.</p>
     <div><label for="loginName">Nombre</label><select id="loginName"></select></div>
     <div><label for="loginCode">Código personal</label><input id="loginCode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX"></div>
-    <label class="keep"><input type="checkbox" id="loginKeep" checked> Mantener la sesión en este dispositivo</label>
+    <label class="keep"><input type="checkbox" id="loginKeep" checked> Crear un PIN para entrar en este dispositivo</label>
     <div class="err" id="loginErr"></div>
     <button id="loginBtn" type="button">Entrar</button>
+    </div>
+    <div class="lgStep" id="lgPin" hidden>
+    <p id="pinMsg"></p>
+    <div><label for="pinIn" id="pinLab">PIN de 4 cifras</label><input id="pinIn" class="pinIn" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-describedby="pinErr"></div>
+    <div class="err" id="pinErr" role="alert"></div>
+    <button id="pinAlt" class="pinAlt" type="button"></button>
+    </div>
     <div class="loadingNote" id="loginNote"></div>
   </div>
 </div>
@@ -4381,7 +4392,44 @@ async function loadHotel(rawh){
     window.__HOT=await decryptData(dekh,pub);window.__DEKH=dekh;
   }catch(e){console.warn('hotel',e);window.__HOT=null}
 }
-async function enter(name,raw,keep,rawh){
+const pack=(name,raw,rawh)=>({name,dek:b64(new Uint8Array(raw)),dekh:rawh?b64(new Uint8Array(rawh)):null});
+/* ---- PIN de 4 cifras, solo en este dispositivo ----
+   Las claves se guardan cifradas dos veces: con el PIN y con una clave del dispositivo que no se puede exportar.
+   El PIN nunca se publica: en el repositorio solo valen los códigos largos. */
+const PIN_KEY='fbPinV1',PIN_MAX=5;
+function idb(mode,fn){return new Promise((ok,ko)=>{const o=indexedDB.open('fbPin',1);
+  o.onupgradeneeded=()=>o.result.createObjectStore('k');o.onerror=()=>ko(o.error);
+  o.onsuccess=()=>{const t=o.result.transaction('k',mode),q=fn(t.objectStore('k'));
+    t.oncomplete=()=>{o.result.close();ok(q.result)};t.onerror=t.onabort=()=>{o.result.close();ko(t.error)}}})}
+async function pinKey(pin,salt){
+  const km=await crypto.subtle.importKey('raw',enc.encode(pin),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:KEYS.iter,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+// Si Rodrigo cambia el código de alguien o lo da de baja, su PIN deja de valer (cambia la sal publicada).
+function vault(){try{const v=JSON.parse(localStorage.getItem(PIN_KEY)||'null');return v&&KEYS.users[v.name]&&KEYS.users[v.name].s===v.u?v:null}catch(e){return null}}
+function pinForget(){try{localStorage.removeItem(PIN_KEY)}catch(e){}idb('readwrite',o=>o.delete('dk')).catch(()=>{})}
+async function pinSave(pin,ses){
+  const dk=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  await idb('readwrite',o=>o.put(dk,'dk'));
+  const rnd=n=>crypto.getRandomValues(new Uint8Array(n)),s=rnd(16),i1=rnd(12),i2=rnd(12);
+  const c1=await crypto.subtle.encrypt({name:'AES-GCM',iv:i1},await pinKey(pin,s),enc.encode(JSON.stringify(ses)));
+  const c2=await crypto.subtle.encrypt({name:'AES-GCM',iv:i2},dk,c1);
+  localStorage.setItem(PIN_KEY,JSON.stringify({name:ses.name,u:KEYS.users[ses.name].s,s:b64(s),i1:b64(i1),i2:b64(i2),ct:b64(new Uint8Array(c2)),f:0}));
+}
+async function pinOpen(pin){
+  const v=vault();if(!v)throw new Error('gone');
+  const dk=await idb('readonly',o=>o.get('dk'));if(!dk){pinForget();throw new Error('gone')}
+  const c1=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(v.i2)},dk,unb64(v.ct)).catch(()=>{pinForget();throw new Error('gone')});
+  v.f=(v.f||0)+1;localStorage.setItem(PIN_KEY,JSON.stringify(v));   // se cuenta antes de comprobar
+  let pt;
+  try{pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(v.i1)},await pinKey(pin,unb64(v.s)),c1)}
+  catch(e){const left=PIN_MAX-v.f;if(left<=0){pinForget();throw new Error('locked')}const x=new Error('bad');x.left=left;throw x}
+  v.f=0;localStorage.setItem(PIN_KEY,JSON.stringify(v));
+  return JSON.parse(dec.decode(pt));
+}
+const pinWeak=p=>/^(\d)\1{3}$/.test(p)||'01234567890'.includes(p)||'09876543210'.includes(p);
+
+async function enter(name,raw,rawh){
   const dek=await importDEK(raw);
   let pub;
   try{pub=await fetchPub()}catch(e){throw new Error('nodata')}
@@ -4389,36 +4437,71 @@ async function enter(name,raw,keep,rawh){
   await loadHotel(rawh);
   const role=(window.__USERS||{})[name]||'view';
   window.__DEK=dek;window.__SESSION={name,role};
-  try{if(keep)localStorage.setItem(SESSION_KEY,JSON.stringify({name,dek:b64(new Uint8Array(raw)),dekh:rawh?b64(new Uint8Array(rawh)):null}));else localStorage.removeItem(SESSION_KEY)}catch(e){}
+  try{sessionStorage.setItem(SESSION_KEY,JSON.stringify(pack(name,raw,rawh)));localStorage.removeItem(SESSION_KEY)}catch(e){}
   $('login').classList.add('hide');
   window.bootApp(state,role,{updated:pub.updated,name});
 }
-window.logout=function(){try{localStorage.removeItem(SESSION_KEY)}catch(e){}location.reload()};
+window.logout=function(){try{localStorage.removeItem(SESSION_KEY)}catch(e){}try{sessionStorage.removeItem(SESSION_KEY)}catch(e){}location.reload()};
 
 function init(){
   const sel=$('loginName');
   sel.innerHTML=Object.keys(KEYS.users).map(n=>`<option value="${n}">${n}</option>`).join('');
-  const btn=$('loginBtn'),err=$('loginErr'),note=$('loginNote'),code=$('loginCode');
+  const btn=$('loginBtn'),err=$('loginErr'),note=$('loginNote'),code=$('loginCode'),pin=$('pinIn'),perr=$('pinErr'),alt=$('pinAlt');
+  const NODATA='No se pueden cargar los datos. Comprueba la conexión y vuelve a intentarlo.';
+  const go=s=>enter(s.name,unb64(s.dek).buffer,s.dekh?unb64(s.dekh).buffer:null);
+  let onPin=null,busy=false;
+  function showCode(msg,name){onPin=null;$('lgPin').hidden=true;$('lgCode').hidden=false;note.textContent='';err.textContent=msg||'';code.value='';btn.disabled=false;btn.textContent='Entrar';if(name)sel.value=name}
+  function ask(msg,lab,altTxt,altFn,fn){
+    $('lgCode').hidden=true;$('lgPin').hidden=false;$('pinMsg').textContent=msg;$('pinLab').textContent=lab;
+    alt.textContent=altTxt;alt.onclick=()=>{if(!busy)altFn()};onPin=fn;pin.value='';pin.disabled=false;note.textContent='';setTimeout(()=>pin.focus(),30);
+  }
+  pin.addEventListener('input',async()=>{
+    pin.value=pin.value.replace(/\D/g,'').slice(0,4);if(pin.value.length)perr.textContent='';
+    if(pin.value.length<4||busy||!onPin)return;
+    const p=pin.value;busy=true;pin.disabled=true;
+    try{await onPin(p)}finally{busy=false;pin.disabled=false;pin.value='';if(onPin)pin.focus()}
+  });
+  function createPin(ses,msg){
+    const first=m=>{perr.textContent=m||'';ask(msg||('Hola, '+ses.name.split(' ')[0]+'. Cambia tu código por un PIN de 4 cifras. Es el que usarás a partir de ahora en este dispositivo.'),'Elige tu PIN','Volver',()=>{try{localStorage.removeItem(SESSION_KEY)}catch(e){}perr.textContent='';showCode('',ses.name)},async p=>{
+      if(pinWeak(p)){perr.textContent='Ese PIN es demasiado fácil de adivinar. Elige otro.';return}
+      ask('Escríbelo otra vez para confirmarlo.','Repite tu PIN','Elegir otro PIN',()=>first(),async q=>{
+        if(q!==p){first('Los dos PIN no coinciden. Empieza de nuevo.');return}
+        note.textContent='Guardando…';
+        try{await pinSave(p,ses)}catch(e){console.warn('pin',e);note.textContent='Este navegador no permite guardar el PIN. La próxima vez entrarás con tu código.';await new Promise(r=>setTimeout(r,2500))}
+        onPin=null;
+        try{await go(ses)}catch(e){perr.textContent=NODATA;vault()?askPin():showCode(NODATA,ses.name)}
+      });
+    })};
+    first();
+  }
+  function askPin(){
+    const v=vault();
+    ask('Hola, '+v.name.split(' ')[0]+'. Introduce tu PIN.','PIN de 4 cifras','He olvidado el PIN o soy otra persona',()=>{perr.textContent='';showCode('',v.name)},async p=>{
+      note.textContent='Entrando…';let s;
+      try{s=await pinOpen(p)}catch(e){
+        note.textContent='';
+        if(e.message==='bad')perr.textContent='PIN incorrecto. Te '+(e.left===1?'queda 1 intento.':'quedan '+e.left+' intentos.');
+        else if(e.message==='locked')showCode('PIN bloqueado tras '+PIN_MAX+' intentos. Entra con tu código y crea uno nuevo.',v.name);
+        else showCode('El PIN ya no está disponible en este dispositivo. Entra con tu código.',v.name);
+        return}
+      try{await go(s);onPin=null}catch(e){note.textContent='';perr.textContent=NODATA}
+    });
+  }
   async function submit(){
     err.textContent='';btn.disabled=true;btn.textContent='Verificando…';
-    try{
-      const k=await unwrapDEK(sel.value,code.value);
-      await enter(sel.value,k.raw,$('loginKeep').checked,k.rawh);
-    }catch(e){
-      err.textContent=e&&e.message==='nodata'?'No se pueden cargar los datos. Comprueba la conexión.':'Código incorrecto para ese nombre.';
-      btn.disabled=false;btn.textContent='Entrar';
-    }
+    let k;
+    try{k=await unwrapDEK(sel.value,code.value)}catch(e){showCode('Código incorrecto para ese nombre.',sel.value);return}
+    const ses=pack(sel.value,k.raw,k.rawh);code.value='';
+    if($('loginKeep').checked){perr.textContent='';createPin(ses);btn.disabled=false;btn.textContent='Entrar';return}
+    try{await go(ses)}catch(e){showCode(NODATA,ses.name)}
   }
   btn.onclick=submit;
   code.addEventListener('keydown',e=>{if(e.key==='Enter')submit()});
-  // sesión guardada
-  try{
-    const s=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');
-    if(s&&KEYS.users[s.name]){
-      note.textContent='Entrando…';
-      enter(s.name,unb64(s.dek).buffer,true,s.dekh?unb64(s.dekh).buffer:null).catch(()=>{localStorage.removeItem(SESSION_KEY);note.textContent='Vuelve a introducir tu código.'});
-    }
-  }catch(e){}
+  const read=st=>{try{const s=JSON.parse(st.getItem(SESSION_KEY)||'null');return s&&KEYS.users[s.name]?s:null}catch(e){return null}};
+  let open=null,old=null;try{open=read(sessionStorage)}catch(e){}try{old=read(localStorage)}catch(e){}
+  const start=()=>{if(vault())askPin();else if(old)createPin(old,'Hola, '+old.name.split(' ')[0]+'. Desde ahora entrarás con un PIN de 4 cifras en lugar del código.')};
+  if(open){note.textContent='Entrando…';go(open).catch(()=>{try{sessionStorage.removeItem(SESSION_KEY)}catch(e){}note.textContent='';start()})}
+  else start();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

@@ -28,7 +28,7 @@ function chart(e,o){
   e.onpointerleave=()=>{pop.classList.remove('on');cr.classList.remove('on');bs.forEach(b=>{b.style.opacity=''})};
 }
 const pct=v=>nf(v*100)+' %',day=d=>Math.round(Date.parse(d+'T12:00:00Z')/864e5);
-const CC=()=>U.theme==='noche'?{bud:'#FFB09B',fc:'#8FB7FF',real:'#86EEB8',tx:'#F2FAFA',sol:'#FFC531',aq:'#3FD0C9',gr:'#A99BFF'}:{bud:'#B8391A',fc:'#2C62C9',real:'#08734A',tx:'#07303B',sol:'#E09600',aq:'#0B9A97',gr:'#6B57D9'};
+const CC=()=>U.theme==='noche'?{bud:'#FFB09B',fc:'#8FB7FF',real:'#9AF3C6',tx:'#F2FAFA',sol:'#FFC531',aq:'#3FD0C9',gr:'#A99BFF'}:{bud:'#B8391A',fc:'#2C62C9',real:'#08734A',tx:'#07303B',sol:'#E09600',aq:'#0B9A97',gr:'#6B57D9'};
 function draw(e){const q=REG.get(e.dataset.v27);if(!q||!q.data)return;const d=q.data,c=CC();
   if(q.kind==='bars'){const mx=Math.max(...d.vals.map(Math.abs)),isP=mx<=100.001&&d.vals.some(v=>v%1)&&mx>1;chart(e,{n:d.vals.length,labels:(d.labels||[]).map(String),tips:(d.labels||[]).map(l=>/^\d+$/.test(l)?'Día '+l:String(l)),series:[{n:isP?'Ocupación':'Importe',c:c.sol,col:d.col,v:d.vals}],f:isP?v=>nf(v,1)+' %':v=>nf(v),fa:isP?v=>nf(v)+' %':K,max:isP?100:0,lw:30})}
   if(q.kind==='day'){const p=d.days.filter(a=>a.has);chart(e,{n:d.days.length,labels:d.days.map(a=>String(a.d)),tips:d.days.map(a=>'Día '+a.d),series:[{n:'Ingresos',c:c.sol,col:d.days.map(a=>a.has&&a.val>=d.t?c.real:c.bud),v:d.days.map(a=>a.has?a.val:null)}],refs:d.t>0?[{n:'Objetivo al día',v:d.t,c:c.tx}]:[],f:E,fa:K,lw:30,more:i=>d.days[i].has?`<p class="${d.days[i].gap>=0?'up':'dn'}">${d.days[i].gap>=0?'+':'−'}${E(Math.abs(d.days[i].gap))} vs objetivo</p>`:'<p>Sin datos todavía</p>'})}

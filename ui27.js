@@ -1,9 +1,9 @@
-/* QRLKM Revenue Control · interfaz 2027. Solo dibuja: todas las cifras llegan ya calculadas de la app (dkModelH / dkModelF). Se activa con ?ui=27 y se quita con ?ui=0. */
+/* QRLKM Revenue Control · interfaz 2027. Solo dibuja: todas las cifras llegan ya calculadas de la app (dkModelH / dkModelF). Es el diseño por defecto; ?ui=0 vuelve al clásico en ese dispositivo y ?ui=27 lo recupera. */
 (function(root){
 'use strict';
 const KEY='fbUi27',TK='fbUi27Theme',doc=document;
 const q=new URLSearchParams(location.search).get('ui');let on=false;
-try{if(q==='27')localStorage.setItem(KEY,'1');if(q==='0')localStorage.removeItem(KEY);on=localStorage.getItem(KEY)==='1'||q==='27'}catch(e){on=q==='27'}
+try{if(q==='27')localStorage.removeItem(KEY);if(q==='0')localStorage.setItem(KEY,'0');on=localStorage.getItem(KEY)!=='0'}catch(e){on=q!=='0'}
 if(root.UI27_FORCE)on=true;
 const RED=!!(root.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches);
 /* luz automática: día entre el amanecer y la puesta de sol de Marbella, según la hora a la que entra cada usuario. El botón manda hasta que se cierra la pestaña. */
@@ -203,6 +203,6 @@ doc.addEventListener('visibilitychange',()=>{if(!doc.hidden){recheck();st.sea&&s
 let rz;root.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(on&&st.M&&st.host&&$('.u27',st.host)&&st.host.offsetParent){charts(false);lay()}},140)});
 if(on){boot();setInterval(recheck,6e4)}
 /* acceso a la prueba: de momento, solo para el propietario */
-(function w(n){const X=root.__GX,t=$('.sbTools');if(X&&t){if(X.IS_OWNER&&!$('#ui27Sw')){const b=doc.createElement('button');b.id='ui27Sw';b.className='sbBtn';b.textContent=on?'Volver al diseño clásico':'Probar diseño 2027';b.onclick=()=>{try{on?localStorage.removeItem(KEY):localStorage.setItem(KEY,'1')}catch(e){}location.href=location.pathname+(on?'?ui=0':'?ui=27')};t.appendChild(b)}}else if(n<400)setTimeout(()=>w(n+1),500)})(0);
+(function w(n){const X=root.__GX,t=$('.sbTools');if(X&&t){if(X.IS_OWNER&&!$('#ui27Sw')){const b=doc.createElement('button');b.id='ui27Sw';b.className='sbBtn';b.textContent=on?'Volver al diseño clásico':'Usar diseño 2027';b.onclick=()=>{try{on?localStorage.setItem(KEY,'0'):localStorage.removeItem(KEY)}catch(e){}location.href=location.pathname+(on?'?ui=0':'?ui=27')};t.appendChild(b)}}else if(n<400)setTimeout(()=>w(n+1),500)})(0);
 root.UI27={k:{nf,E,K,Pc,esc,rat,smooth,nice,chip,count,spot,RED,SER},auto,sol,on,render,applyTheme,setTheme,SER,get theme(){return th},_st:st};
 })(window);

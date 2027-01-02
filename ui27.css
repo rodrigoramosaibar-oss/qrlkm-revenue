@@ -228,3 +228,9 @@ body.ui27 .insDay .n{color:inherit}body.ui27 .ev.T{background:#625E53;color:#fff
 body.ui27 .kGrid{display:flex!important;overflow-x:auto;gap:20px!important;scrollbar-width:none;margin:0 -20px;padding:0 20px}body.ui27 .kc{flex:none;min-width:132px;max-width:190px}body.ui27 .kHead span{display:none}body.ui27 .kStrip{padding:11px 20px;overflow:hidden}
 body.ui27 :is(.insCalG,.insCalH){grid-template-columns:repeat(7,minmax(0,1fr))}body.ui27 .insDay{min-width:0;overflow:hidden;padding:5px}body.ui27 .insDay .ev{max-width:100%;overflow:hidden;text-overflow:clip;letter-spacing:-.02em}body.ui27 .insDay u{display:none}.v-hero .u-stage{height:360px}body.ui27 #dash .rpt,body.ui27 #insVenW,body.ui27 #insChkW{padding-left:14px;padding-right:14px}}
 @media(max-width:900px){body.ui27 #dq .hwrap{padding:12px 14px 120px!important}body.ui27 #dq .hwrap>div{overflow-x:auto}}
+
+/* acceso: los campos se ven siempre, de día y de noche */
+body.ui27 #login .loginBox input:not([type=checkbox]),body.ui27 #login .loginBox select{background:rgba(255,255,255,.12)!important;border:1px solid rgba(255,255,255,.45)!important;color:#fff!important}
+body.ui27 #login .loginBox select option{background:#0b3a47;color:#fff}
+body.ui27 #login .loginBox p,body.ui27 #login .loginBox label{color:rgba(255,255,255,.82)!important}
+@media(max-width:900px){body.ui27 #dq table{display:block!important;max-width:100%;overflow-x:auto}body.ui27 #dq th,body.ui27 #dq td{padding-left:6px!important;padding-right:6px!important}}

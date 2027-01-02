@@ -6,7 +6,10 @@ const q=new URLSearchParams(location.search).get('ui');let on=false;
 try{if(q==='27')localStorage.setItem(KEY,'1');if(q==='0')localStorage.removeItem(KEY);on=localStorage.getItem(KEY)==='1'||q==='27'}catch(e){on=q==='27'}
 if(root.UI27_FORCE)on=true;
 const RED=!!(root.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches);
-let th='noche';try{th=localStorage.getItem(TK)||'noche'}catch(e){}
+/* luz automática: día entre el amanecer y la puesta de sol de Marbella, según la hora a la que entra cada usuario. El botón manda hasta que se cierra la pestaña. */
+function sol(now){const d=new Date(now),J=Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(d.getFullYear(),0,0))/864e5),g=2*Math.PI/365*(J-1+.5),eq=229.18*(.000075+.001868*Math.cos(g)-.032077*Math.sin(g)-.014615*Math.cos(2*g)-.040849*Math.sin(2*g)),de=.006918-.399912*Math.cos(g)+.070257*Math.sin(g)-.006758*Math.cos(2*g)+.000907*Math.sin(2*g)-.002697*Math.cos(3*g)+.00148*Math.sin(3*g),la=36.51*Math.PI/180,ha=Math.acos(Math.cos(90.833*Math.PI/180)/(Math.cos(la)*Math.cos(de))-Math.tan(la)*Math.tan(de))*180/Math.PI,z=Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()),n=720-4*-4.88-eq;return[z+(n-4*ha)*6e4,z+(n+4*ha)*6e4]}
+const auto=now=>{const t=now||Date.now(),[a,b]=sol(t);return t>=a&&t<b?'dia':'noche'};
+let man=null;try{man=sessionStorage.getItem(TK)}catch(e){}let th=man||auto();
 const VER=(((doc.currentScript||{}).src||'').match(/[?&]v=(\w+)/)||[])[1]||'1';
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const nf=(v,d)=>Number(v||0).toLocaleString('de-DE',{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
@@ -24,10 +27,13 @@ function load(src){return new Promise((ok,ko)=>{const s=doc.createElement('scrip
 function boot(){if(!root.UI27_INLINE){const l=doc.createElement('link');l.rel='stylesheet';l.href=B+'ui27.css?v='+VER;doc.head.appendChild(l)}
   const go=()=>{applyTheme();if(!$('.u-sky')){const s=doc.createElement('div');s.className='u-sky';s.innerHTML='<i></i><i></i><i></i>';doc.body.prepend(s)}};
   doc.body?go():doc.addEventListener('DOMContentLoaded',go);
+  if(!root.UI27_INLINE)setTimeout(()=>load(B+'ui27-vistas.js?v='+VER),0);
   st.three=root.Sea27&&root.THREE?Promise.resolve():load(B+'three.min.js?v=160').then(()=>load(B+'ui27-sea.js?v='+VER))}
 function applyTheme(){const b=doc.body;if(!b)return;b.classList.add('ui27');b.dataset.luz=th;const d=th==='noche';b.classList.toggle('mode-dark',d);b.classList.toggle('mode-light',!d);if(st.sea)st.sea.theme(!d)}
-function setTheme(t){th=t;try{localStorage.setItem(TK,t)}catch(e){}applyTheme();if(st.M)render(st.host,st.M,st.x)}
+function setTheme(t){th=t;man=t;try{sessionStorage.setItem(TK,t)}catch(e){}paintTheme()}
 
+function paintTheme(){applyTheme();if(st.M&&st.host)render(st.host,st.M,st.x);if(root.UI27&&root.UI27.onTheme)root.UI27.onTheme()}
+function recheck(){if(man)return;const t=auto();if(t!==th){th=t;paintTheme()}}
 /* ---------- utilidades de movimiento ---------- */
 function tween(ms,fn,done){if(RED){fn(1);done&&done();return}const t0=performance.now();(function f(t){const k=Math.min(1,Math.max(0,(t-t0)/ms)),e=1-Math.pow(1-k,4);fn(e);k<1?requestAnimationFrame(f):done&&done()})(t0)}
 function count(el){ // cuenta desde la cifra anterior hasta la nueva, respetando el formato original del texto
@@ -193,10 +199,10 @@ function bind(u){
   h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up);h.addEventListener('pointerleave',e=>{up(e);setDay(-1,'sea');st.sea&&st.sea.orbit(...st.ob)});h.addEventListener('dblclick',e=>{if(inS(e)){st.ob=[0,0];st.sea&&st.sea.orbit(0,0)}});
 }
 doc.addEventListener('keydown',e=>{if(!on||!st.M||!st.host||!$('.u27',st.host)||!st.host.offsetParent||/INPUT|SELECT|TEXTAREA/.test((e.target||{}).tagName))return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const n=st.sd?st.sd.n:31,c=st.day>0?st.day:st.M.cum.today||1,d=Math.max(1,Math.min(n,c+(e.key==='ArrowRight'?1:-1)));st.pin=d;st.sea&&st.sea.pin(d-1);setDay(d,'force');e.preventDefault()}else if(e.key==='Escape'&&st.pin>0){st.pin=-1;st.sea&&st.sea.pin(-1);setDay(-1,'force')}});
-doc.addEventListener('visibilitychange',()=>{if(!doc.hidden&&st.sea)st.sea.wake()});
+doc.addEventListener('visibilitychange',()=>{if(!doc.hidden){recheck();st.sea&&st.sea.wake()}});
 let rz;root.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(on&&st.M&&st.host&&$('.u27',st.host)&&st.host.offsetParent){charts(false);lay()}},140)});
-if(on)boot();
+if(on){boot();setInterval(recheck,6e4)}
 /* acceso a la prueba: de momento, solo para el propietario */
 (function w(n){const X=root.__GX,t=$('.sbTools');if(X&&t){if(X.IS_OWNER&&!$('#ui27Sw')){const b=doc.createElement('button');b.id='ui27Sw';b.className='sbBtn';b.textContent=on?'Volver al diseño clásico':'Probar diseño 2027';b.onclick=()=>{try{on?localStorage.removeItem(KEY):localStorage.setItem(KEY,'1')}catch(e){}location.href=location.pathname+(on?'?ui=0':'?ui=27')};t.appendChild(b)}}else if(n<400)setTimeout(()=>w(n+1),500)})(0);
-root.UI27={on,render,applyTheme,setTheme,SER,get theme(){return th},_st:st};
+root.UI27={k:{nf,E,K,Pc,esc,rat,smooth,nice,chip,count,spot,RED,SER},auto,sol,on,render,applyTheme,setTheme,SER,get theme(){return th},_st:st};
 })(window);

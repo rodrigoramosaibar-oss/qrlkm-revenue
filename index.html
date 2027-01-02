@@ -934,7 +934,7 @@ body.skin-glass.pal-kimpton.mode-light:not(.mobHome) .main{padding-bottom:104px}
 <div id="rooms" class="view"></div>
 <div id="otb" class="view"></div><div id="rsv" class="view"></div>
 <div id="wx" class="view"></div>
-<div id="pu" class="view"></div><div id="fz" class="view"></div><div id="m2" class="view"></div><div id="dq" class="view"></div><script src="ui27.js?v=7"></script><script src="anual.js?v=1"></script><script src="insights.js?v=6"></script><script src="fz3.js?v=8"></script><script src="motor2.js?v=4"></script><script src="grc.js?v=2"></script><script src="datos.js?v=5"></script><script src="nuevos.js?v=4"></script>
+<div id="pu" class="view"></div><div id="fz" class="view"></div><div id="m2" class="view"></div><div id="dq" class="view"></div><script src="ui27.js?v=8"></script><script src="anual.js?v=1"></script><script src="insights.js?v=7"></script><script src="fz3.js?v=8"></script><script src="motor2.js?v=4"></script><script src="grc.js?v=2"></script><script src="datos.js?v=5"></script><script src="nuevos.js?v=4"></script>
 <div id="entry" class="view" data-edit><div class="entry">
 <section class="formPanel"><h2>Entrada diaria</h2><p class="small" style="margin-bottom:.9rem">Carga el revenue por venue. Puedes sumar importes con +, por ejemplo 120+35,50+18.</p><div class="formGrid" id="dailyForm"></div><div class="totalLine"><span>Total día</span><b id="formTotal">0,00K€</b></div><label style="display:block;margin:.9rem 0 .3rem;font-size:.8rem;color:var(--muted)">Comentario del día (notas de turno, incidencias)</label><textarea id="dayCommentBox" style="width:100%;min-height:5rem" placeholder="Qué pasó hoy: eventos, clima, incidencias…" onchange="saveDayComment(this.value)"></textarea><button class="btn primary wide" onclick="saveDay()">Guardar día y recalcular</button>
 <details class="paste"><summary>Pegar varios días desde Excel</summary><p class="small" style="margin:.4rem 0 .6rem">Una fila por día: <code>Día, Venue1, Venue2, ...</code> separados por tabulador o punto y coma, en el orden de las columnas de la tabla.</p><textarea id="pasteArea" placeholder="1&#9;2649,55&#9;651,13&#9;949,98"></textarea><button class="btn primary wide" style="margin-top:.6rem" onclick="importPaste()">Importar filas pegadas</button><div class="small" id="pasteResult" style="margin-top:.5rem"></div></details>
@@ -1241,7 +1241,7 @@ function renderDashboard(){if(window.__navAfter)window.__navAfter();
   // ranking
   const o2=s.outlets.map(o=>{
     const p=isYTD?o.YTDPct:o['% Ritmo'],obj=isYTD?o.YTDObjetivo:o.Objetivo,real=isYTD?o.YTDReal:o.Real,gap=isYTD?o.YTDGap:o['Gap vs ritmo'];
-    const dOpen=Math.min(ld,o.DiasApertura),proj=(!isYTD&&dOpen)?o.Real/dOpen*o.DiasApertura:null;
+    const dOpen=Math.min(ld,o.DiasApertura),proj0=(!isYTD&&dOpen)?o.Real/dOpen*o.DiasApertura:null;let proj=proj0;if(!isYTD)try{dkRunGet();const mv=DK.mf&&DK.mf.ven,L=hLastInfo();if(mv&&L.m===Number(DATA.config.month))proj=mv[o.Outlet]?mv[o.Outlet].val:o.Real}catch(e){} /* cierre previsto por el motor: la suma cuadra con el total */
     return{name:o.Outlet,p,obj,real,gap,proj,mes:o.Real,has:obj>0};
   }).sort((a,b)=>(b.has-a.has)||(b.p-a.p)||(b.real-a.real));
   $('rankTitle').textContent=isYTD?'Ranking de venues · YTD':'Ranking de venues';
@@ -2002,6 +2002,7 @@ function hProjection(P){
 }
 // ---------------- gráficos SVG sencillos ----------------
 function hBars(vals,labels,opts={}){
+  if(window.UI27&&UI27.ph)return UI27.ph('bars',{vals,labels,col:opts.col});
   const W=opts.w||640,H=opts.h||170,pad=22,n=vals.length,mx=Math.max(1,...vals.map(Math.abs)),bw=(W-pad*2)/n;
   let s=`<svg viewBox="0 0 ${W} ${H}" class="hch" preserveAspectRatio="none">`;
   vals.forEach((v,i)=>{const h=(Math.abs(v)/mx)*(H-pad-8),x=pad+i*bw+bw*.12;s+=`<rect x="${x.toFixed(1)}" y="${(H-pad-h).toFixed(1)}" width="${(bw*.76).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${opts.col&&opts.col[i]||'var(--accent)'}"/>`;
@@ -2009,6 +2010,7 @@ function hBars(vals,labels,opts={}){
   return s+'</svg>';
 }
 function hOccBars(rows){ // OTB apilado individual / grupo
+  if(window.UI27&&UI27.ph)return UI27.ph('occ',rows);
   const W=680,H=190,pad=24,n=rows.length,bw=(W-pad*2)/n,mx=Math.max(195,...rows.map(r=>r.ind+r.grp));
   let s=`<svg viewBox="0 0 ${W} ${H}" class="hch" preserveAspectRatio="none">`;
   [.25,.5,.75,1].forEach(f=>{const y=H-pad-f*(H-pad-8)*(195/mx);s+=`<line x1="${pad}" x2="${W-pad}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-dasharray="2 3"/><text x="2" y="${y+3}" font-size="9" fill="var(--muted)">${Math.round(f*100)}%</text>`});
@@ -3220,7 +3222,7 @@ async function dataHandle(files){
   if(note){const b=$f('flashBody');if(b)b.insertAdjacentHTML('beforeend',note)}
 }
 Object.assign(window,{dataOpen,dataHandle});
-window.__GX={puZip,puCol,puUnesc,flashReadPdf,HOT_EDIT,gxRead,gxSheetNames,$f,flashClose,hotDraftSave,hRender,hotelPublish,ghConfigured,toast,escapeHTML,fmtNum,HOT,HST,PUB,PAST,fzRun,bqEv,PU_I,hPeriod,hAgg,hRef,mPtd,hdim,hLastInfo,hn,hp,hCard,hCell,calcState,monthObjectives,scenariosForMonth,getVenues,parseValue,months,IS_OWNER,IS_EDITOR,HAS_HOT,computeValidations,showView};
+window.__GX={fzDaily,fzTone,dkRunGet:()=>dkRunGet(),daily:()=>DATA.annualDaily,hCmpName:()=>String(HCMP[HST.cmp]||'').replace(/ \(.*/,''),puZip,puCol,puUnesc,flashReadPdf,HOT_EDIT,gxRead,gxSheetNames,$f,flashClose,hotDraftSave,hRender,hotelPublish,ghConfigured,toast,escapeHTML,fmtNum,HOT,HST,PUB,PAST,fzRun,bqEv,PU_I,hPeriod,hAgg,hRef,mPtd,hdim,hLastInfo,hn,hp,hCard,hCell,calcState,monthObjectives,scenariosForMonth,getVenues,parseValue,months,IS_OWNER,IS_EDITOR,HAS_HOT,computeValidations,showView};
 function hRender(){const v=document.body.dataset.view;if(v==='hotel')renderHotel();else if(v==='rooms')renderRooms();else if(v==='otb')renderOtb();else if(v==='wx')renderWx();else if(v==='pu')renderPu();else if(v==='fz')renderFz();else if(v==='rsv'){if(window.renderRsv)window.renderRsv()}if(window.__navAfter)window.__navAfter()}
 // ---------------- áreas ----------------
 function setArea(a,go){

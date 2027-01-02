@@ -108,6 +108,7 @@ function otb60Html(){
     svg+=`<rect x="${x0}" y="${y(d.t)}" width="${bw-2}" height="${y(0)-y(d.t)}" class="bt"><title>${d.k}: ${d.t} transient</title></rect><rect x="${x0}" y="${y(d.t+d.g)}" width="${bw-2}" height="${y(d.t)-y(d.t+d.g)}" class="bg"><title>${d.k}: ${d.g} grupo</title></rect>`;
     if(dow(d.k)===1)svg+=`<text x="${x0}" y="${Hh-4}" class="ax">${+d.k.slice(8)}/${+d.k.slice(5,7)}</text>`});
   const fp=days.map((d,i)=>d.f!=null?`${i*bw+bw/2},${y(d.f)}`:null).filter(Boolean);if(fp.length)svg+=`<polyline points="${fp.join(' ')}" class="fl"/>`;svg+='</svg>';
+  if(root.UI27&&root.UI27.ph)svg=root.UI27.ph('otb60',{days,cap:cp});
   const low=days.filter(d=>(d.t+d.g)/cp<.25),nx=low[0];
   return card('insOtb60','Próximos 60 días en libros','Dónde están los huecos para vender',`<div class="insLeg"><span><i class="o"></i>Transient</span><span><i class="g"></i>Grupo</span><span><i class="ln"></i>Previsión de la app</span><span><i class="we"></i>Fin de semana</span></div>${svg}<p class="insConc">${low.length?`<b>${low.length}</b> de 60 días por debajo del 25 % de ocupación en libros${nx?` (el próximo: <b>${DW[dow(nx.k)]} ${+nx.k.slice(8)}/${+nx.k.slice(5,7)}</b>)`:''}: candidatos para promoción o grupos.`:'Ningún día por debajo del 25 % en libros.'}</p>`);
 }
@@ -157,6 +158,7 @@ function relHtml(){
   svg+=hl(bud,'lb','Budget')+hl(ihg,'li','IHG')+hl(real,'lr','Real');
   svg+=`<polyline points="${pts.map(p=>X_(p.d)+','+Y_(p.v)).join(' ')}" class="la"/>`+pts.map(p=>`<circle cx="${X_(p.d)}" cy="${Y_(p.v)}" r="${p.now?5:3.5}" class="pa${p.now?' now':''}"><title>${p.d}: ${f(p.v)}</title></circle>`).join('');
   svg+=`<text x="40" y="${Hh-6}" class="ax">${pts[0].d.slice(8)}/${pts[0].d.slice(5,7)}</text><text x="${W-20}" y="${Hh-6}" text-anchor="end" class="ax">fin de mes</text></svg>`;
+  if(root.UI27&&root.UI27.ph)svg=root.UI27.ph('rel',{pts,bud,ihg,real,k,end:kk(Y,M,dim(Y,M))});
   const last=pts[pts.length-1].v,first=pts[0].v;
   let concl=`La previsión de la app para ${MS[M-1]} ha pasado de <b>${f(first)}</b> a <b>${f(last)}</b> (${PC(last/first-1)})${ihg?`; el forecast IHG dice ${f(ihg)} (${PC(ihg/last-1)} frente a la app)`:''}.`;
   if(real!=null){const e=Math.abs(last/real-1),ei=ihg?Math.abs(ihg/real-1):null;concl=`Cerrado en <b>${f(real)}</b>. Error de la app: <b>${hn(e*100,1)}%</b>${ei!=null?` · forecast IHG: <b>${hn(ei*100,1)}%</b> → ${e<=ei?'<span class="pos">la app acierta más</span>':'<span class="neg">IHG acierta más</span>'}`:''}.`}
@@ -210,6 +212,7 @@ function starHtml(){
   const ln=(a,c)=>`<polyline points="${a.map((v,i)=>v==null?null:X_(i)+','+Y_(v)).filter(Boolean).join(' ')}" class="${c}"/>`;
   let svg=`<svg viewBox="0 0 ${W} ${Hh}" class="insSvg"><line x1="36" x2="${W-14}" y1="${Y_(100)}" y2="${Y_(100)}" class="l100"/><text x="2" y="${Y_(100)+4}" class="ax">100</text>`+ln(io,'so')+ln(ia,'sa')+ln(ir,'sr');
   ms.forEach((m,i)=>{if(i%3===0||i===n-1)svg+=`<text x="${X_(i)}" y="${Hh-4}" text-anchor="middle" class="ax">${MS[+m.slice(5,7)-1]} ${m.slice(2,4)}</text>`});svg+='</svg>';
+  if(root.UI27&&root.UI27.ph)svg=root.UI27.ph('star',{ms,io,ia,ir});
   const last=n-1,rk=s.m.occ.rank?s.m.occ.rank[last]:'',dw=s.dow||{},DN=[['Monday','Lun'],['Tuesday','Mar'],['Wednesday','Mié'],['Thursday','Jue'],['Friday','Vie'],['Saturday','Sáb'],['Sunday','Dom']];
   const c=v=>v==null?'':v>=100?'pos':v>=90?'warn':'neg';
   const tr=(lab,key)=>`<tr><td class="vn">${lab}</td>${DN.map(d=>{const q=dw[d[0]]&&dw[d[0]].M&&dw[d[0]].M[key];const v=q?q[2]:null;return`<td class="${c(v)}">${v!=null?hn(v):'—'}</td>`}).join('')}</tr>`;

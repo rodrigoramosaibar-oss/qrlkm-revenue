@@ -34,8 +34,8 @@ function Sea(canvas,opt){
   function clear(){S.inst.forEach(m=>{grp.remove(m,m.glow);m.glow.material.dispose();m.material.dispose();m.dispose()});S.inst=[];[S.ghost,S.plate].forEach(m=>{if(m){grp.remove(m);m.material.dispose();m.dispose()}});S.ghost=S.plate=null}
   /* data: {n, stacks:[{c,v[]}], ghost:[], level, plates:[]|null, max, dim:fn} */
   function set(d){
-    const old=S.cols,same=S.data&&S.data.key===d.key;S.data=d;S.n=d.n;
-    const mx=Math.max(1,d.max),k=H_MAX*(S.portrait?1.85:1)/mx;S.lvT=(d.level||0)*k;if(d.level==null)S.lvT=.12;
+    const old=S.cols,same=S.data&&S.data.key===d.key;S.data=d;S.n=d.n;S.z=d.z||1;
+    const mx=Math.max(1,d.max),k=H_MAX*(S.portrait?1.85:1)*(d.z||1)/mx;S.lvT=(d.level||0)*k;if(d.level==null)S.lvT=.12;
     if(!same||S.inst.length!==d.stacks.length){clear();d.stacks.forEach(s=>{const m=new T.InstancedMesh(geo,mat(s.c),d.n);m.frustumCulled=false;grp.add(m);const gl=new T.InstancedMesh(geo,new T.MeshBasicMaterial({color:hex(s.c),transparent:true,opacity:S.day?.5:.42,depthWrite:false}),d.n);gl.frustumCulled=false;gl.renderOrder=6;gl.instanceMatrix=m.instanceMatrix;m.glow=gl;grp.add(gl);S.inst.push(m)});
       S.ghost=new T.InstancedMesh(geo,mat(d.ghostC||'#ffe3a0',true),d.n);S.ghost.frustumCulled=false;S.ghost.renderOrder=6;grp.add(S.ghost);
       S.plate=new T.InstancedMesh(new T.BoxGeometry(.9,.07,.85),new T.MeshBasicMaterial({color:'#ffffff',transparent:true,opacity:.92}),d.n);S.plate.frustumCulled=false;S.plate.renderOrder=7;grp.add(S.plate)}
@@ -44,8 +44,8 @@ function Sea(canvas,opt){
       o.t=d.stacks.map(s=>Math.max(0,s.v[i]||0)*k);o.gt=Math.max(0,(d.ghost&&d.ghost[i])||0)*k;o.pt=d.plates&&d.plates[i]>0?d.plates[i]*k:0;o.w=S.red?0:(same?.012:.022)*i;return o});
     S.t0=performance.now();S.anim=1;if(S.red)S.cols.forEach(o=>{o.h=o.t.slice();o.g=o.gt;o.p=o.pt});if(S.red)S.lv=S.lvT;fit();wake()}
   function fit(){const w=canvas.clientWidth||800,h=canvas.clientHeight||500,dpr=Math.min(root.devicePixelRatio||1,w>1500?1.5:1.75);r.setPixelRatio(dpr);r.setSize(w,h,false);cam.aspect=w/h;
-    const need=(S.n*GAP*(S.n<=12?2.3:1)+2.4)/Math.max(.3,S.frac),t=Math.tan(cam.fov*Math.PI/360),dw=need/2/(t*cam.aspect),dh=(H_MAX+4.2)/2/t;S.dist=Math.max(dw,dh);S.w=w;S.h=h;cam.setViewOffset(w,h,-S.off*w/2,-(S.dy||0)*h,w,h);cam.updateProjectionMatrix();wake()}
-  function place(){const a=S.ry*.5,e=.17+S.rx*.22,ty=S.portrait?6:3.15;cam.position.set(Math.sin(a)*S.dist*Math.cos(e),ty+Math.sin(e)*S.dist,Math.cos(a)*S.dist*Math.cos(e));cam.lookAt(0,ty,0);cam.updateMatrixWorld();U.cam.value.copy(cam.position)}
+    const need=(S.n*GAP*(S.n<=12?2.3:1)+2.4)/Math.max(.3,S.frac),t=Math.tan(cam.fov*Math.PI/360),dw=need/2/(t*cam.aspect),dh=(H_MAX+4.2)*(S.z||1)/2/t;S.dist=Math.max(dw,dh);S.w=w;S.h=h;cam.setViewOffset(w,h,-S.off*w/2,-(S.dy||0)*h,w,h);cam.updateProjectionMatrix();wake()}
+  function place(){const a=S.ry*.5,e=.17+S.rx*.22,ty=(S.portrait?6:3.15)*(S.z||1);cam.position.set(Math.sin(a)*S.dist*Math.cos(e),ty+Math.sin(e)*S.dist,Math.cos(a)*S.dist*Math.cos(e));cam.lookAt(0,ty,0);cam.updateMatrixWorld();U.cam.value.copy(cam.position)}
   const X=i=>(i-(S.n-1)/2)*GAP*(S.n<=12?2.3:1),WX=()=>S.n<=12?2.4:1;
   function frame(now){
     S.raf=0;const dt=Math.min(.05,(now-(S.last||now))/1000);S.last=now;let mv=false;

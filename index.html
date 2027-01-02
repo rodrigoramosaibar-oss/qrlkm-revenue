@@ -934,7 +934,7 @@ body.skin-glass.pal-kimpton.mode-light:not(.mobHome) .main{padding-bottom:104px}
 <div id="rooms" class="view"></div>
 <div id="otb" class="view"></div><div id="rsv" class="view"></div>
 <div id="wx" class="view"></div>
-<div id="pu" class="view"></div><div id="fz" class="view"></div><div id="m2" class="view"></div><div id="dq" class="view"></div><script src="ui27.js?v=1"></script><script src="anual.js?v=1"></script><script src="insights.js?v=5"></script><script src="fz3.js?v=8"></script><script src="motor2.js?v=4"></script><script src="grc.js?v=2"></script><script src="datos.js?v=5"></script><script src="nuevos.js?v=4"></script>
+<div id="pu" class="view"></div><div id="fz" class="view"></div><div id="m2" class="view"></div><div id="dq" class="view"></div><script src="ui27.js?v=2"></script><script src="anual.js?v=1"></script><script src="insights.js?v=6"></script><script src="fz3.js?v=8"></script><script src="motor2.js?v=4"></script><script src="grc.js?v=2"></script><script src="datos.js?v=5"></script><script src="nuevos.js?v=4"></script>
 <div id="entry" class="view" data-edit><div class="entry">
 <section class="formPanel"><h2>Entrada diaria</h2><p class="small" style="margin-bottom:.9rem">Carga el revenue por venue. Puedes sumar importes con +, por ejemplo 120+35,50+18.</p><div class="formGrid" id="dailyForm"></div><div class="totalLine"><span>Total día</span><b id="formTotal">0,00K€</b></div><label style="display:block;margin:.9rem 0 .3rem;font-size:.8rem;color:var(--muted)">Comentario del día (notas de turno, incidencias)</label><textarea id="dayCommentBox" style="width:100%;min-height:5rem" placeholder="Qué pasó hoy: eventos, clima, incidencias…" onchange="saveDayComment(this.value)"></textarea><button class="btn primary wide" onclick="saveDay()">Guardar día y recalcular</button>
 <details class="paste"><summary>Pegar varios días desde Excel</summary><p class="small" style="margin:.4rem 0 .6rem">Una fila por día: <code>Día, Venue1, Venue2, ...</code> separados por tabulador o punto y coma, en el orden de las columnas de la tabla.</p><textarea id="pasteArea" placeholder="1&#9;2649,55&#9;651,13&#9;949,98"></textarea><button class="btn primary wide" style="margin-top:.6rem" onclick="importPaste()">Importar filas pegadas</button><div class="small" id="pasteResult" style="margin-top:.5rem"></div></details>
@@ -1976,7 +1976,7 @@ function hRef(key,m,fromM=m,frac=1){ // referencia mensual (el último mes puede
   o.ot=o.tot-o.rr-o.fb;return o;
 }
 function hPtdRef(m){ // comparador exacto "a la fecha" que trae el propio Flash (Forecast / Budget / 2025)
-  const x=HOT.ptdRef,L=hLastInfo();if(!x||x.key!==L.key||m!==L.m||!x[HST.cmp])return null;if(HST.cmp==='forecast26'&&((HOT.ref&&HOT.ref.fc26&&HOT.ref.fc26.months[m])||!hasFc(m)))return null; // forecast único: el «a la fecha» sale del forecast oficial, no del que trae el Flash
+  const x=HOT.ptdRef,L=hLastInfo();if(!x||x.key!==L.key||m!==L.m||!x[HST.cmp]||!(x[HST.cmp].tot>0))return null; /* el Flash puede traer la referencia del año nuevo a 0 */ if(HST.cmp==='forecast26'&&((HOT.ref&&HOT.ref.fc26&&HOT.ref.fc26.months[m])||!hasFc(m)))return null; // forecast único: el «a la fecha» sale del forecast oficial, no del que trae el Flash
   
   const c=x[HST.cmp];return{av:c.av,so:c.so,rr:c.rr,fb:c.fb,tot:c.tot,ot:c.tot-c.rr-c.fb};
 }
@@ -3972,7 +3972,7 @@ function mobIsMobile(){return true}
 const mEu=v=>(v==null||!isFinite(v))?'—':hn(Math.round(v),0)+' €';
 const mSg=v=>(v==null||!isFinite(v))?'—':(v>0.5?'+':v<-0.5?'−':'')+hn(Math.abs(Math.round(v)),0)+' €';
 const mCls=v=>v==null||!isFinite(v)?'':v>=0?'mp':'mn';
-function mPtd(key,L,m){const x=HOT.ptdRef;if(x&&x.key===L.key&&x[key]&&!(key==='forecast26'&&((HOT.ref&&HOT.ref.fc26&&HOT.ref.fc26.months[m])||!hasFc(m)))){const c=x[key];return{av:c.av,so:c.so,rr:c.rr,fb:c.fb,tot:c.tot,ot:c.tot-c.rr-c.fb}}return hRef(key,m,m,L.d/L.dim)}
+function mPtd(key,L,m){const x=HOT.ptdRef;if(x&&x.key===L.key&&x[key]&&x[key].tot>0&&!(key==='forecast26'&&((HOT.ref&&HOT.ref.fc26&&HOT.ref.fc26.months[m])||!hasFc(m)))){const c=x[key];return{av:c.av,so:c.so,rr:c.rr,fb:c.fb,tot:c.tot,ot:c.tot-c.rr-c.fb}}return hRef(key,m,m,L.d/L.dim)}
 function mRow(n,real,sh,fcv,need,unit,o){
   o=o||{};const f=o.f||mEu,dev=sh!=null&&Math.abs(sh)>0.5?real/sh-1:null,dv=o.fd||mSg;
   const pct=o.full>0?Math.min(100,Math.max(0,real/o.full*100)):0,mk=o.full>0&&sh>0?Math.min(100,sh/o.full*100):0;

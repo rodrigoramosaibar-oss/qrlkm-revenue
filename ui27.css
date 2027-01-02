@@ -109,3 +109,33 @@ body.ui27 .mBody,body.ui27 .mBody.isDk{display:block;max-width:none;padding:0;ba
 .ui27 .u-ins{margin:12px 14px 0;padding:18px}.u-ins ol{grid-template-columns:1fr}.ui27 .g{-webkit-backdrop-filter:blur(16px) saturate(160%);backdrop-filter:blur(16px) saturate(160%)}}
 @media(prefers-reduced-motion:reduce){.u27 *,.u-sky i{animation:none!important;transition:none!important}}
 @media(prefers-reduced-transparency:reduce){.ui27 .g{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--sk1)}}
+
+/* ---------- barra lateral y resto de pantallas: mismas piezas, mismo cristal ---------- */
+body.ui27.pal-kimpton[data-luz=noche]{--bg:transparent;--panel:#0B4352;--soft:rgba(190,235,242,.09);--ink:#F2FAFA;--muted:#A9C7CC;--line:rgba(190,235,240,.15);--line2:rgba(190,235,240,.26);--accent:#FFC531;--accentInk:#1b1500;--hdr:#062B37;--hi:#FFC531;--pos:#6FE3A6;--neg:#FF9277;--warn:#FFD27A}
+body.ui27.pal-kimpton[data-luz=dia]{--bg:transparent!important;--panel:#FFFFFF;--soft:rgba(7,72,90,.06);--ink:#07303B;--muted:#3F6670;--line:rgba(7,48,59,.12);--line2:rgba(7,48,59,.2);--hdr:#0A3C49;--pos:#08734A;--neg:#B8391A}
+body.ui27 .sidebar,body.ui27.skin-glass.pal-kimpton.mode-light .sidebar{margin:14px 0 14px 14px;border-radius:28px;border:1px solid rgba(226,252,255,.16);background:linear-gradient(165deg,rgba(6,48,61,.86),rgba(8,66,80,.66));-webkit-backdrop-filter:blur(26px) saturate(160%);backdrop-filter:blur(26px) saturate(160%);box-shadow:0 30px 60px -28px rgba(0,16,22,.7),inset 0 1px 0 rgba(255,255,255,.16);scrollbar-width:none;font-family:var(--ft)}
+body.ui27 .sidebar::-webkit-scrollbar{display:none}
+body.ui27 .tab,body.ui27.skin-glass.pal-kimpton.mode-light .tab{border-radius:15px;color:#CFE3E6;font-family:var(--ft);font-size:.89rem;transition:background .25s,color .25s,transform .25s}
+body.ui27 .tab:hover{background:rgba(226,252,255,.1);color:#fff;transform:translateX(3px)}
+body.ui27 .tab.active,body.ui27.skin-glass.pal-kimpton.mode-light .tab.active{background:linear-gradient(180deg,#FFDC7A,#FFBF1F);color:#1b1500;font-weight:700;transform:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 8px 24px -6px rgba(255,190,40,.55)}
+body.ui27 .tab.active svg{stroke:#1b1500;opacity:1}body.ui27 .tab.active::before{display:none}
+body.ui27 .sbGroup{letter-spacing:0;text-transform:none;font-size:.78rem;font-weight:600;color:#8FB4BB}
+body.ui27 .sbApp{letter-spacing:.02em}
+body.ui27 .sbBtn{border-radius:14px;border-color:rgba(226,252,255,.2);background:rgba(226,252,255,.07);font-family:var(--ft);font-size:.84rem;min-height:40px}body.ui27 .sbBtn.primary{background:linear-gradient(180deg,#FFDC7A,#FFBF1F);border-color:transparent;color:#1b1500}
+body.ui27 .main,body.ui27 .views{background:transparent!important}
+body.ui27 .main{font-family:var(--ft)}
+body.ui27 .ctx,body.ui27.skin-glass.pal-kimpton.mode-light .ctx{background:transparent;border-bottom:0;-webkit-backdrop-filter:none;backdrop-filter:none}
+body.ui27 :is(.views,#fz) :is(h1,h2,h3,.dH,.cardHead h2){font-family:var(--fd);letter-spacing:-.01em}
+body.ui27[data-luz=noche] .views :is(.card,.kpiRow,.stat,.scenario,.textPanel,.formPanel,.dataPanel,.hbul,.hstrip),body.ui27[data-luz=noche] #plfb .c,body.ui27[data-luz=noche] #ppl .pc{background:linear-gradient(150deg,rgba(170,230,238,.14),rgba(110,196,210,.05));border:1px solid rgba(226,252,255,.15);border-radius:24px;box-shadow:0 28px 54px -30px rgba(0,16,22,.75),inset 0 1px 0 rgba(255,255,255,.1)}
+body.ui27[data-luz=dia] .views :is(.card,.kpiRow,.stat,.scenario,.textPanel,.formPanel,.dataPanel,.hbul,.hstrip),body.ui27[data-luz=dia] #plfb .c,body.ui27[data-luz=dia] #ppl .pc{background:linear-gradient(150deg,rgba(255,255,255,.82),rgba(255,255,255,.5));border:1px solid #fff;border-radius:24px;box-shadow:0 28px 54px -32px rgba(8,70,88,.4)}
+body.ui27 .hcard .card,body.ui27 .hstrip .stat{box-shadow:none}
+body.ui27 :is(.hseg,.subNav) button,body.ui27 .subNav button{border-radius:99px}
+body.ui27 .subNav button{background:var(--soft);border-color:var(--line);min-height:36px;padding:.3rem 1rem;font-size:.84rem}body.ui27 .subNav button.on{background:linear-gradient(180deg,#FFDC7A,#FFBF1F);color:#1b1500}
+body.ui27 :is(select,input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea){background-color:var(--soft);color:var(--ink);border-color:var(--line2);border-radius:12px}body.ui27 select option{background:#0B4352;color:#fff}body.ui27[data-luz=dia] select option{background:#fff;color:#07303B}
+body.ui27 .views .view.active>*{animation:uVw .6s cubic-bezier(.2,.9,.2,1) backwards}body.ui27 .views .view.active>*:nth-child(2){animation-delay:.06s}body.ui27 .views .view.active>*:nth-child(n+3){animation-delay:.12s}@keyframes uVw{from{opacity:0;transform:translateY(18px)}}
+body.ui27[data-luz=noche] svg :is([fill="#161616"],[fill="#141413"],[fill="#111"],[fill="#151515"]){fill:#F2FAFA}body.ui27[data-luz=noche] svg :is([stroke="#161616"],[stroke="#141413"],[stroke="#111"]){stroke:#F2FAFA}
+body.ui27 svg [fill="#3A5A9B"]{fill:#3FD0C9}
+body.ui27 :is(.fsheet,.sheet,.modalBox){border-radius:26px}
+body.ui27 #mNav,body.ui27.skin-glass.pal-kimpton.mode-light #mNav{background:linear-gradient(150deg,rgba(6,48,61,.84),rgba(8,66,80,.7))}body.ui27 #mNav button{color:#A9C7CC}body.ui27 #mNav button.on{color:#FFC531}body.ui27 #mNav button.on svg{stroke:#FFC531}
+@media(max-width:900px){body.ui27 .sidebar,body.ui27.skin-glass.pal-kimpton.mode-light .sidebar{margin:0;border-radius:0 28px 28px 0}body.ui27 #mNav{left:14px;right:14px;bottom:14px;height:68px;border-radius:34px;border:1px solid rgba(226,252,255,.2);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);box-shadow:0 20px 44px -10px rgba(0,16,22,.6)}body.ui27.mobHome #mob{inset:0;padding-bottom:0}body.ui27:not(.mobHome) .main{padding-bottom:104px}body.ui27 #mSheet .mSheetBox{background:var(--panel)}}
+@media print{.ui27 .u-sky{display:none}}

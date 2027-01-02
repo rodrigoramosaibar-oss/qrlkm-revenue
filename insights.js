@@ -36,7 +36,7 @@ function bridgeData(base,mode){
   const a=x.hAgg(M,L.d);let B,A,lab;
   const bqReal=()=>{const V=vd();let s=0;Object.keys(V).forEach(k=>{if(+k.slice(5,7)===M&&+k.slice(8)<=L.d&&bq)s+=V[k][bq]||0});return s};
   if(mode==='mtd'){
-    const p=h.ptdRef&&h.ptdRef.key===L.key&&h.ptdRef[base],sc=L.d/dm;
+    const p0=h.ptdRef&&h.ptdRef.key===L.key&&h.ptdRef[base],p=p0&&p0.tot>0?p0:null,sc=L.d/dm;
     B=p?{so:p.so,rr:p.rr,fb:p.fb,tot:p.tot}:{so:mon.so*sc,rr:mon.rr*sc,fb:mon.fb*sc,tot:mon.tot*sc};B.cb=mon.fb?mon.cb*B.fb/mon.fb:mon.cb*sc;
     A={so:a.so,rr:a.rr,fb:a.fb,ot:a.ot,cb:bqReal()};lab='a día '+L.d;
   }else{

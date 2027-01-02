@@ -934,7 +934,7 @@ body.skin-glass.pal-kimpton.mode-light:not(.mobHome) .main{padding-bottom:104px}
 <div id="rooms" class="view"></div>
 <div id="otb" class="view"></div><div id="rsv" class="view"></div>
 <div id="wx" class="view"></div>
-<div id="pu" class="view"></div><div id="fz" class="view"></div><div id="m2" class="view"></div><div id="dq" class="view"></div><script src="ui27.js?v=4"></script><script src="anual.js?v=1"></script><script src="insights.js?v=6"></script><script src="fz3.js?v=8"></script><script src="motor2.js?v=4"></script><script src="grc.js?v=2"></script><script src="datos.js?v=5"></script><script src="nuevos.js?v=4"></script>
+<div id="pu" class="view"></div><div id="fz" class="view"></div><div id="m2" class="view"></div><div id="dq" class="view"></div><script src="ui27.js?v=5"></script><script src="anual.js?v=1"></script><script src="insights.js?v=6"></script><script src="fz3.js?v=8"></script><script src="motor2.js?v=4"></script><script src="grc.js?v=2"></script><script src="datos.js?v=5"></script><script src="nuevos.js?v=4"></script>
 <div id="entry" class="view" data-edit><div class="entry">
 <section class="formPanel"><h2>Entrada diaria</h2><p class="small" style="margin-bottom:.9rem">Carga el revenue por venue. Puedes sumar importes con +, por ejemplo 120+35,50+18.</p><div class="formGrid" id="dailyForm"></div><div class="totalLine"><span>Total día</span><b id="formTotal">0,00K€</b></div><label style="display:block;margin:.9rem 0 .3rem;font-size:.8rem;color:var(--muted)">Comentario del día (notas de turno, incidencias)</label><textarea id="dayCommentBox" style="width:100%;min-height:5rem" placeholder="Qué pasó hoy: eventos, clima, incidencias…" onchange="saveDayComment(this.value)"></textarea><button class="btn primary wide" onclick="saveDay()">Guardar día y recalcular</button>
 <details class="paste"><summary>Pegar varios días desde Excel</summary><p class="small" style="margin:.4rem 0 .6rem">Una fila por día: <code>Día, Venue1, Venue2, ...</code> separados por tabulador o punto y coma, en el orden de las columnas de la tabla.</p><textarea id="pasteArea" placeholder="1&#9;2649,55&#9;651,13&#9;949,98"></textarea><button class="btn primary wide" style="margin-top:.6rem" onclick="importPaste()">Importar filas pegadas</button><div class="small" id="pasteResult" style="margin-top:.5rem"></div></details>
@@ -4154,24 +4154,24 @@ function dkModelF(per){
   const rowOf={};DATA.annualDaily.forEach(r=>{rowOf[Number(r.Mes)+'-'+Number(r['Día'])]=r});
   const OB={};const ob=m=>OB[m]||(OB[m]=monthObjectives(m));
   const dB=(v,m,k)=>{const o=ob(m)[v]||{};return Number(o[k]||0)/Number(o.DiasApertura||dim(m))};
-  const real={},bud={},fcm={};V.forEach(v=>{real[v]=0;bud[v]=0;fcm[v]=0});
-  win.forEach(({m,d})=>{const r=rowOf[m+'-'+d];V.forEach(v=>{real[v]+=r?parseValue(r[v]):0;bud[v]+=dB(v,m,sc);fcm[v]+=dB(v,m,cmp)})});
+  const real={},bud={},fcm={},rfc={},FM={},hasM=m=>m in FM?FM[m]:(FM[m]=V.some(v=>dB(v,m,cmp)>0));V.forEach(v=>{real[v]=0;bud[v]=0;fcm[v]=0;rfc[v]=0}); /* rfc: real solo de los meses que tienen forecast */
+  win.forEach(({m,d})=>{const r=rowOf[m+'-'+d];V.forEach(v=>{const x=r?parseValue(r[v]):0;real[v]+=x;if(hasM(m))rfc[v]+=x;bud[v]+=dB(v,m,sc);fcm[v]+=dB(v,m,cmp)})});
   const sum=o=>V.reduce((t,v)=>t+o[v],0);
   const fullV={};V.forEach(v=>{fullV[v]=per==='mes'?Number((ob(mS)[v]||{})[sc]||0):per==='ano'?[...Array(12)].reduce((t,_,i)=>t+Number((ob(i+1)[v]||{})[sc]||0),0):bud[v]});
   const rem=per==='mes'?s.remaining:per==='ano'?Math.max(0,Math.round((new Date(Y,11,31)-new Date(Y,mS-1,last))/864e5)):0,nd=win.length||1,nl=rem?'Hay que hacer al día':'Objetivo diario';
   const need=v=>rem?Math.max(0,fullV[v]-real[v])/rem:bud[v]/nd;
-  const parts=V.filter(v=>real[v]>0||bud[v]>0).map(v=>{const ffv=per==='mes'?Number((ob(mS)[v]||{})[cmp]||0):0;return dkItem(v,real[v],bud[v],fcm[v]>0?real[v]-fcm[v]:null,fullV[v],need(v),{nl,fn:rem&&ffv>0?Math.max(0,ffv-real[v])/rem:null})});
+  const parts=V.filter(v=>real[v]>0||bud[v]>0).map(v=>{const ffv=per==='mes'?Number((ob(mS)[v]||{})[cmp]||0):0;return dkItem(v,real[v],bud[v],fcm[v]>0?rfc[v]-fcm[v]:null,fullV[v],need(v),{nl,fn:rem&&ffv>0?Math.max(0,ffv-real[v])/rem:null})});
   const tot=sum(real),tb=sum(bud),tc=sum(fcm),tf=sum(fullV),needT=rem?Math.max(0,tf-tot)/rem:tb/nd;
   const run=dkRunGet(),mf=DK.mf;let pj=null;
-  if(mf&&mf.ven){pj=V.reduce((t,v)=>t+(mf.ven[v]?mf.ven[v].val:(real[v]||0)),0)}
+  if(mf&&mf.ven){const rM=v=>{let t=0;for(let d=1;d<=last;d++){const r=rowOf[mS+'-'+d];t+=r?parseValue(r[v]):0}return t};pj=V.reduce((t,v)=>t+(mf.ven[v]?mf.ven[v].val:rM(v)),0)} /* sin estimación: lo facturado en el mes, no en el periodo */
   const bm=s.totalObjective,fm=s.totalCompare;
   // por hab. ocupada
   let fpr=null,fprB=null;if(HAS_HOT){const hk=dkWinH(hLastInfo(),per),ha=dkSum(hk);fpr=ha.so?tot/ha.so:null}
-  const dev=dkRat(tot,tb),fcd=tc>0?tot-tc:null;
+  const dev=dkRat(tot,tb),tr=sum(rfc),fcP=Math.abs(tr-tot)>1,fcd=tc>0?tr-tc:null;
   const bm2=(x,y)=>{const q=Math.max(x||0,y||0,1e-9);return{bar:Math.max(0,x||0)/q,mk:Math.max(0,y||0)/q}};
   const kp=[{l:'Ingresos F&B',v:dkE(tot),s:'vs '+scnName(sc)+' a la fecha',chip:dev,bar:tf>0?tot/tf:null,mk:tf>0?tb/tf:null},
     Object.assign({l:'Deberíamos llevar',v:dkE(tb),s:scnName(sc)+' a la fecha'+(tf>0?' · '+hn(tb/tf*100,0)+' % del mes':'')},{bar:tf>0?tb/tf:null,mk:tf>0?tot/tf:null}),
-    Object.assign({l:'vs '+scnName(cmp),v:fcd==null?'—':dkS(fcd),s:tc>0?scnName(cmp)+' a la fecha: '+dkE(tc)+(rem&&fm>0?' · hay que hacer '+dkE(Math.max(0,fm-tot)/rem)+'/día':''):'Forecast oficial de '+Y+' sin cargar',chip:tc>0?dkRat(tot,tc):null},tc>0?bm2(tot,tc):{}),
+    Object.assign({l:'vs '+scnName(cmp),v:fcd==null?'—':dkS(fcd),s:tc>0?scnName(cmp)+' a la fecha: '+dkE(tc)+(fcP?' · solo meses con forecast':'')+(rem&&fm>0?' · hay que hacer '+dkE(Math.max(0,fm-tot)/rem)+'/día':''):'Forecast oficial de '+Y+' sin cargar',chip:tc>0?dkRat(tr,tc):null},tc>0?bm2(tr,tc):{}),
     Object.assign({l:'Cierre del mes · motor',v:pj!=null?dkE(pj):'—',s:pj!=null?'vs '+scnName(sc)+' '+dkP(dkRat(pj,bm))+(fm>0?' · vs '+scnName(cmp)+' '+dkP(dkRat(pj,fm)):''):'sin proyección'},pj!=null?bm2(pj,bm):{}),
     {l:rem?'Hay que hacer al día':'Objetivo diario',v:dkE(needT),s:rem?scnName(sc)+' · '+rem+' días restantes':scnName(sc)+' por día'},
     {l:'F&B por hab. ocupada',v:fpr!=null?dkE(fpr):'—',s:'Ingresos F&B ÷ hab. vendidas',bar:fpr!=null&&tot>0?Math.min(1,fpr/(fpr*1.6)):null}];

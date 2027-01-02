@@ -127,7 +127,7 @@ async function load(){
     // el histórico GL llega hasta fin de mes cerrado: los días posteriores sin habitaciones se sustituyen por el flash de la app, calibrado en el solape
     const D=st.D,ks=Object.keys(D).sort();let lr=null;ks.forEach(k=>{if(D[k].rm>0)lr=k});
     ks.forEach(k=>{if(k>lr)delete D[k]});st.k=null;st.live=0;st.lr=lr;
-    const hd=window.__HOT&&window.__HOT.days;
+    const hd=window.__HOT&&YR.allDays(window.__HOT);
     if(hd){let a=0,b=0;Object.keys(hd).forEach(k=>{const h=hd[k];if(k<=lr&&D[k]&&h.rr>0){a+=D[k].tot;b+=h.rr+h.fb}});
       if(b>0){st.k=a/b;Object.keys(hd).sort().forEach(k=>{const h=hd[k];if(k>lr&&h.rr>0&&!h.est){const rm=h.rr*st.k,fb=h.fb*st.k;D[k]={d:k,rm,fb,bf:0,ban:0,tot:rm+fb,av:h.av,oc:h.oc,so:h.so,gu:h.gu,live:true};st.live++}})}}
   }catch(e){st.err=e.message}

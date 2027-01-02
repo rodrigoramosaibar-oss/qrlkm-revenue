@@ -17,17 +17,18 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;',
 const sum=a=>a.reduce((s,v)=>s+(v||0),0);
 const card=(id,t,r,body)=>`<section class="card hcard insCard" id="${id}"><div class="cardHead"><h2>${t}</h2><span class="muted">${r||''}</span></div><div class="cardBody">${body}</div></section>`;
 const seg=(grp,key,opts,cur)=>`<div class="insSeg">${opts.map(o=>`<button class="${o[0]===cur?'on':''}" onclick="__INS.set('${grp}','${key}','${o[0]}')">${o[1]}</button>`).join('')}</div>`;
+const AY=()=>YR.actY(H());
 const ST={br:{base:'budget26',mode:'mtd'},rel:{m:null,k:'rv'},cal:null,star:0};
 let RUN=null,RUNT=0;
 function run(){const t=Date.now();if(RUN&&t-RUNT<4000)return RUN;try{RUN=X().fzRun();RUNT=t}catch(e){RUN=null}return RUN}
 const bqName=()=>(X().getVenues?X().getVenues():[]).find(v=>/banquet/i.test(v));
 function vd(){const f=root.FZ3&&root.FZ3.info&&root.FZ3.info();if(f&&f.VD)return f.VD;run();const g=root.FZ3&&root.FZ3.info&&root.FZ3.info();return g&&g.VD?g.VD:{}}
-const cap=()=>{const h=H().days||{},ks=Object.keys(h).sort().slice(-30);return Math.max(1,...ks.map(k=>h[k].av||0))||195};
+const cap=()=>{const h=YR.allDays(H()),ks=Object.keys(h).sort().slice(-30);return Math.max(1,...ks.map(k=>h[k].av||0))||195};
 
 /* ================= ① PUENTE ================= */
 function bridgeData(base,mode){
-  const x=X(),h=H(),L=x.hLastInfo(),M=L.m,dm=L.dim;if(L.y!==2026)return null;
-  const ref=(h.ref||{})[base];if(!ref)return null;
+  const x=X(),h=H(),L=x.hLastInfo(),M=L.m,dm=L.dim;if(L.y!==AY())return null;
+  const ref=(h.ref||{})[base];if(!ref||!(ref.total&&ref.total[M-1]>0))return null;
   const fcm=h.ref.fc26&&h.ref.fc26.months&&h.ref.fc26.months[M],bk=base==='budget26'?'b':'f',bq=bqName();
   const obj=(DT().monthlyObjectives||{})[M]||{};let cbMon=fcm&&fcm[bk]&&fcm[bk].cb;
   if(cbMon==null&&bq&&obj[bq])cbMon=base==='budget26'?obj[bq].Original:null;
@@ -76,8 +77,8 @@ function paceRows(n){
   const x=X(),h=H(),L=x.hLastInfo(),R=run(),pu=h.pu||{},out=[];
   for(let i=0;i<n;i++){const t=new Date(Date.UTC(L.y,L.m-1+i,1)),Y=t.getUTCFullYear(),M=t.getUTCMonth()+1;
     const S=pu.years&&pu.years[Y]&&pu.years[Y].sum&&pu.years[Y].sum[M];if(!S)continue;
-    let lyF=null;if(Y===2026&&h.ref.py25)lyF=h.ref.py25.sold[M-1];else if(Y===2027){try{const a=x.hAgg(M,dim(2026,M));lyF=a&&a.so>0?a.so:null}catch(e){}}
-    const fc=Y===2026&&h.ref.forecast26?h.ref.forecast26.sold[M-1]:null,bud=Y===2026&&h.ref.budget26?h.ref.budget26.sold[M-1]:(h.ref.b27&&h.ref.b27.b?h.ref.b27.b.sold[M-1]:S.budRn);
+    let lyF=null;if(Y===AY()&&h.ref.py25)lyF=h.ref.py25.sold[M-1];else if(Y===AY()+1){try{const a=x.hAgg(M,dim(Y-1,M));lyF=a&&a.so>0?a.so:null}catch(e){}}
+    const fo=YR.fcOf(h,Y),fc=Y===AY()&&h.ref.forecast26?h.ref.forecast26.sold[M-1]||null:(fo&&fo.months&&fo.months[M]?fo.months[M].f.sold:null),bo=YR.budOf(h,Y),bud=bo?bo.sold[M-1]:S.budRn;
     const r=R&&R.res.find(z=>z.Y===Y&&z.M===M),app=r?r.RN:null;
     const end=kk(Y,M,dim(Y,M)),left=Math.max(1,dn(end)-dn(L.key)),lyPick=lyF!=null&&S.lyRn>0?lyF-S.lyRn:null;
     out.push({Y,M,otb:S.otbRn,otbRv:S.otbRv,ly:S.lyRn,lyF,lyPick,fc,bud,app,left,cur:i===0});}
@@ -92,7 +93,7 @@ function paceHtml(){
     <div class="insTrack"><span class="o" style="width:${P(r.otb)}%"></span>${r.app>r.otb?`<span class="p" style="left:${P(r.otb)}%;width:${P(r.app)-P(r.otb)}%"></span>`:''}${r.fc?`<i class="mk f" style="left:${P(r.fc)}%" title="Forecast"></i>`:''}${r.bud?`<i class="mk b" style="left:${P(r.bud)}%" title="Budget"></i>`:''}</div>
     <div class="s"><b>${hn(r.otb)}</b> hab. en libros${pv!=null?` · <span class="${pv>=0?'pos':'neg'}">${PC(pv,0)}</span> vs año pasado a esta fecha`:''}${r.app?` · la app prevé <b>${hn(r.app)}</b>`:''}.
     ${gap!=null&&gap>0?`Para ${r.fc?'el Forecast':'el Budget'} faltan <b>${hn(gap)}</b> (${hn(gap/r.left,1)}/día en ${r.left} días)`:tg?`Ya se supera ${r.fc?'el Forecast':'el Budget'} con lo que hay en libros`:''}${r.lyPick!=null?`; el año pasado desde esta fecha se cogieron ${hn(r.lyPick)}`:''}.</div></div>`}).join('');
-  return card('insPace','Ritmo de reservas','¿Llegamos al objetivo de habitaciones?',`<div class="insLeg"><span><i class="o"></i>En libros</span><span><i class="p"></i>Pickup que prevé la app</span><span><i class="mk f"></i>Forecast</span><span><i class="mk b"></i>Budget</span></div>${body}<p class="hnote">En libros y año anterior: PickUp de Revenue del ${(H().pu||{}).asof||'—'}. 2025 fue año de apertura: el «año pasado» infla el ritmo en los primeros meses.</p>`);
+  return card('insPace','Ritmo de reservas','¿Llegamos al objetivo de habitaciones?',`<div class="insLeg"><span><i class="o"></i>En libros</span><span><i class="p"></i>Pickup que prevé la app</span><span><i class="mk f"></i>Forecast</span><span><i class="mk b"></i>Budget</span></div>${body}<p class="hnote">En libros y año anterior: PickUp de Revenue del ${(H().pu||{}).asof||'—'}.${AY()===2026?' 2025 fue año de apertura: el «año pasado» infla el ritmo en los primeros meses.':''}</p>`);
 }
 /* Reservas: los próximos 60 días, día a día */
 function otb60Html(){
@@ -145,8 +146,8 @@ function relHtml(){
   const pts=Object.keys(z).sort().filter(d=>z[d][m]&&z[d][m].bl).map(d=>({d,v:z[d][m].bl[k]}));
   const r=R&&R.res.find(q=>q.Y===Y&&q.M===M);if(r){const v=k==='rn'?r.RN:k==='rv'?r.RV:r.fb.val;const td=new Date().toISOString().slice(0,10);if(!pts.length||pts[pts.length-1].d<td)pts.push({d:td,v,now:1})}
   const ref=h.ref||{},col=k==='rn'?'sold':k==='rv'?'rooms':'fb';
-  const ihg=Y===2026&&ref.forecast26?ref.forecast26[col][M-1]:null,bud=Y===2026&&ref.budget26?ref.budget26[col][M-1]:null;
-  const closed=(Y<L.y)||(Y===L.y&&M<L.m)||(Y===L.y&&M===L.m&&!L.partial);let real=null;if(closed&&Y===2026){const a=X().hAgg(M,dim(Y,M));real=k==='rn'?a.so:k==='rv'?a.rr:a.fb}
+  const ry=YR.ofYear(h,Y),fo=YR.fcOf(h,Y),fm=fo&&fo.months&&fo.months[M]&&fo.months[M].f,ihg=ry&&ry.forecast26?ry.forecast26[col][M-1]||null:(fm?fm[{sold:'sold',rooms:'rev',fb:'fb'}[col]]:null),bo=YR.budOf(h,Y),bud=bo?bo[col][M-1]:null;
+  const closed=(Y<L.y)||(Y===L.y&&M<L.m)||(Y===L.y&&M===L.m&&!L.partial);let real=null;if(closed){const ad=YR.allDays(h);real=0;Object.keys(ad).forEach(q=>{if(q.slice(0,7)===m)real+=ad[q][k==='rn'?'so':k==='rv'?'rr':'fb']||0});if(!real)real=null}
   const ctl=`<div class="insCtl"><div class="insSeg">${list.map(q=>`<button class="${q===m?'on':''}" onclick="__INS.set('rel','m','${q}')">${MS[+q.slice(5,7)-1]} ${q.slice(2,4)}</button>`).join('')}</div>${seg('rel','k',[['rv','Room revenue'],['fb','F&B'],['rn','Habitaciones']],k)}</div>`;
   if(pts.length<2)return card('insRel','Fiabilidad del forecast','¿Cuánto podemos fiarnos de la cifra?',ctl+'<p class="hnote">El gráfico aparece a partir de dos publicaciones con previsión guardada para este mes.</p>');
   const vals=pts.map(p=>p.v).concat([ihg,bud,real].filter(v=>v!=null)),lo=Math.min(...vals),hi=Math.max(...vals),sp=(hi-lo)||hi*.1||1,mn=lo-sp*.15,mx=hi+sp*.15;
@@ -164,7 +165,7 @@ function relHtml(){
 
 /* ================= ⑤ GASTO F&B POR VENUE Y DÍA ================= */
 function venHtml(){
-  const h=H().days||{},V=vd(),bq=bqName(),vs=(X().getVenues?X().getVenues():[]).filter(v=>v!==bq&&!/minibar/i.test(v));
+  const h=YR.allDays(H()),V=vd(),bq=bqName(),vs=(X().getVenues?X().getVenues():[]).filter(v=>v!==bq&&!/minibar/i.test(v));
   const ks=Object.keys(V).filter(k=>h[k]&&h[k].so>0&&!h[k].est).sort();if(ks.length<20)return'';
   const last=ks[ks.length-1],A=ks.filter(k=>k>addD(last,-28)),B=ks.filter(k=>k<=addD(last,-28)&&k>addD(last,-56));
   const rat=(set,v,dw)=>{const s=set.filter(k=>dw==null||dow(k)===dw);const r=sum(s.map(k=>h[k].so));return r>0?sum(s.map(k=>v?V[k][v]:sum(vs.map(x=>V[k][x]))))/r:null};
@@ -183,11 +184,11 @@ function venHtml(){
 function bqHtml(){
   const x=X(),h=H(),L=x.hLastInfo(),R=run(),bq=bqName(),ref=h.ref||{},gp=ref.gp,ev=ref.ev,V=vd(),obj=DT().monthlyObjectives||{},rows=[];
   for(let i=0;i<4;i++){const t=new Date(Date.UTC(L.y,L.m-1+i,1)),Y=t.getUTCFullYear(),M=t.getUTCMonth()+1,mk=kk(Y,M,1).slice(0,7);
-    const fcm=ref.fc26&&ref.fc26.months&&Y===2026&&ref.fc26.months[M];
-    const bud=fcm&&fcm.b?fcm.b.cb:(Y===2026&&obj[M]&&bq&&obj[M][bq]?obj[M][bq].Original:(ref.b27&&ref.b27.b&&ref.b27.b.cb?ref.b27.b.cb[M-1]:null));
+    const fo=YR.fcOf(h,Y),fcm=fo&&fo.months&&fo.months[M];
+    const bud=fcm&&fcm.b?fcm.b.cb:(Y===AY()&&obj[M]&&bq&&obj[M][bq]?obj[M][bq].Original:(ref.b27&&ref.b27.b&&ref.b27.b.cb?ref.b27.b.cb[M-1]:null));
     const ihg=fcm&&fcm.f?fcm.f.cb:null,r=R&&R.res.find(z=>z.Y===Y&&z.M===M),app=r&&r.ven&&bq&&r.ven[bq]?r.ven[bq].val:null;
     const real=i===0?sum(Object.keys(V).filter(k=>k.slice(0,7)===mk).map(k=>V[k][bq]||0)):0;
-    const gpv=gp&&gp.year===Y&&gp.m&&gp.m[M]?sum(gp.m[M].rows.map(q=>q[3]||0)):null;
+    const gy=YR.gpOf(h,Y),gpv=gy&&gy.m&&gy.m[M]?sum(gy.m[M].rows.map(q=>(q[3]||0)+(q[4]||0))):null;
     const st={D:{n:0,p:0},T:{n:0,p:0},P:{n:0,p:0}};if(ev&&ev.rows)ev.rows.forEach(e=>{if(e[2].slice(0,7)===mk&&st[e[5]]&&(i>0||e[2]>L.key)){st[e[5]].n++;st[e[5]].p+=e[4]||0}});
     rows.push({Y,M,bud,ihg,app,real,gpv,st,cur:i===0})}
   const body=rows.map(r=>{const mx=Math.max(r.bud||0,r.ihg||0,r.app||0,r.gpv||0,r.real||0)*1.06||1,P=v=>Math.min(100,(v||0)/mx*100);

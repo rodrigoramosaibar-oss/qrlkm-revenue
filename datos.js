@@ -115,7 +115,7 @@ function audit(){
     const X=window.__GX||{},D=window.DATA||{},vs=X.getVenues(),mini=vs.filter(v=>/mini\s*-?\s*bar/i.test(v));
     add('warn','Minibar fuera de F&B',mini.length?'Aparece como venue: '+esc(mini.join(', ')):'No está entre los venues de F&B',!mini.length);
     const M=Number(D.config.month),f=f0(M);
-    if(f&&D.config.year===2026){const o=X.monthObjectives(M);let sum=0,sc='';
+    if(f&&D.config.year===(F.year||2026)){const o=X.monthObjectives(M);let sum=0,sc='';
       vs.forEach(v=>{const x=o[v]||{};const k=Object.keys(x).find(n=>/^Forecast/i.test(n));if(k){sum+=Number(x[k])||0;sc=k}});
       const d=Math.round(sum-f.fb);
       add('warn','F&B por venues = F&B del hotel ('+MN[M-1]+')',Math.abs(d)<2?'Suma '+Math.round(sum).toLocaleString('es-ES')+' € = forecast hotel':'Venues suman '+Math.round(sum).toLocaleString('es-ES')+' € frente a '+Math.round(f.fb).toLocaleString('es-ES')+' € del hotel ('+(d>0?'+':'')+d.toLocaleString('es-ES')+' €). Comprueba venues sin mapear',Math.abs(d)<2)}

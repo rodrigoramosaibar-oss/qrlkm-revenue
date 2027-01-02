@@ -934,7 +934,7 @@ body.skin-glass.pal-kimpton.mode-light:not(.mobHome) .main{padding-bottom:104px}
 <div id="rooms" class="view"></div>
 <div id="otb" class="view"></div><div id="rsv" class="view"></div>
 <div id="wx" class="view"></div>
-<div id="pu" class="view"></div><div id="fz" class="view"></div><div id="m2" class="view"></div><div id="dq" class="view"></div><script src="anual.js?v=1"></script><script src="insights.js?v=5"></script><script src="fz3.js?v=8"></script><script src="motor2.js?v=4"></script><script src="grc.js?v=2"></script><script src="datos.js?v=5"></script><script src="nuevos.js?v=4"></script>
+<div id="pu" class="view"></div><div id="fz" class="view"></div><div id="m2" class="view"></div><div id="dq" class="view"></div><script src="ui27.js?v=1"></script><script src="anual.js?v=1"></script><script src="insights.js?v=5"></script><script src="fz3.js?v=8"></script><script src="motor2.js?v=4"></script><script src="grc.js?v=2"></script><script src="datos.js?v=5"></script><script src="nuevos.js?v=4"></script>
 <div id="entry" class="view" data-edit><div class="entry">
 <section class="formPanel"><h2>Entrada diaria</h2><p class="small" style="margin-bottom:.9rem">Carga el revenue por venue. Puedes sumar importes con +, por ejemplo 120+35,50+18.</p><div class="formGrid" id="dailyForm"></div><div class="totalLine"><span>Total día</span><b id="formTotal">0,00K€</b></div><label style="display:block;margin:.9rem 0 .3rem;font-size:.8rem;color:var(--muted)">Comentario del día (notas de turno, incidencias)</label><textarea id="dayCommentBox" style="width:100%;min-height:5rem" placeholder="Qué pasó hoy: eventos, clima, incidencias…" onchange="saveDayComment(this.value)"></textarea><button class="btn primary wide" onclick="saveDay()">Guardar día y recalcular</button>
 <details class="paste"><summary>Pegar varios días desde Excel</summary><p class="small" style="margin:.4rem 0 .6rem">Una fila por día: <code>Día, Venue1, Venue2, ...</code> separados por tabulador o punto y coma, en el orden de las columnas de la tabla.</p><textarea id="pasteArea" placeholder="1&#9;2649,55&#9;651,13&#9;949,98"></textarea><button class="btn primary wide" style="margin-top:.6rem" onclick="importPaste()">Importar filas pegadas</button><div class="small" id="pasteResult" style="margin-top:.5rem"></div></details>
@@ -3960,7 +3960,7 @@ function dkGreeting(){const n=String((PUB&&PUB.name)||'').trim().split(/\s+/)[0]
 const SKIN_KEY='fbSkinV63';
 function applySkin(){document.body.classList.add('skin-glass');setTimeout(()=>{try{renderTrendChart()}catch(e){}},60)}
 Object.assign(window,{publishData,openCard,closeCard,shareCard,applyRole,money2,parseValue,setLayout,cycleLayout});
-applyTheme();applySkin();applyRole();renderAll();setLayout(LAYOUT);
+applyTheme();applySkin();applyRole();if(window.UI27&&UI27.on)UI27.applyTheme();renderAll();setLayout(LAYOUT);
 window.addEventListener('resize',()=>{const d=window.innerWidth<=900?'bento':'exec';if(d!==LAYOUT)setLayout(d)});
 Object.assign(RENDERERS,{hotel:renderHotel,rooms:renderRooms,otb:renderOtb,wx:renderWx,pu:renderPu,fz:renderFz,m2:()=>{if(window.Motor2UI)Motor2UI.render()},dq:()=>{if(window.DatosUI)DatosUI.render()}});RENDERERS.rsv=()=>{if(window.renderRsv)window.renderRsv()};window.__GX.RENDERERS=RENDERERS;
 if(HAS_HOT){document.body.classList.add('has-hot');let ar='hotel';try{ar=localStorage.getItem('fbAreaV47')||'hotel'}catch(e){}if(ar!=='fb'){setArea(ar,false)}}
@@ -4009,7 +4009,7 @@ function mobDataFB(){
 function remainingNeed(s){return s.remaining?s.pending/s.remaining:null}
 function mobRender(){
   const a=MOB.area,body=$('mBody');if(!body)return;
-  if(window.matchMedia&&matchMedia('(min-width:901px)').matches){body.classList.add('isDk');deskRender();return}
+  if((window.UI27&&UI27.on)||window.matchMedia&&matchMedia('(min-width:901px)').matches){body.classList.add('isDk');deskRender();return}
   body.classList.remove('isDk');
   let D;try{D=a==='fb'?mobDataFB():mobDataHotel(a==='rooms')}catch(e){body.innerHTML='<div class="mCard">Aún no hay datos para esta vista.</div>';console.warn(e);return}
   const t=D.tot,dev=Math.abs(t.sh||0)>0.5?t.real/t.sh-1:null,fcp=t.fcPct!=null?t.fcPct:t.fc;
@@ -4303,7 +4303,15 @@ function dkFill(){
 function deskRender(){
   const body=$('mBody');if(!body)return;
   let M;try{M=MOB.area==='fb'?dkModelF(DK.per):dkModelH(MOB.area,DK.per)}catch(e){body.innerHTML='<div class="dk"><div class="dCard">Aún no hay datos para esta vista.</div></div>';console.warn(e);return}
-  DK.M=M;body.innerHTML=dkView(M);dkFill();
+  DK.M=M;
+  if(window.UI27&&UI27.on){ // interfaz 2027: mismo modelo de datos, otro dibujo
+    const fbA=MOB.area==='fb',L=hLastInfo(),by={};(DK.days||[]).forEach(x=>{by[x.d]=x});const am=hAgg(L.m,L.d),pr=am.so?am.ot/am.so:0;
+    const fut=(d,n)=>{const x=by[d];if(!x)return 0;return fbA?((x.ven&&x.ven[n])||0):n==='Habitaciones'?x.rv:n==='F&B'?x.fb:pr*x.rn};
+    const day=n=>{if(fbA){const s=calcState(),m=Number(DATA.config.month)||1,o=(monthObjectives(m)||{})[n]||{};return Number(o[s.scenario]||0)/Number(o.DiasApertura||daysInMonth(m,DATA.config.year))}const R=hRef('budget26',L.m,L.m,1);return(n==='Habitaciones'?R.rr:n==='F&B'?R.fb:R.ot)/L.dim};
+    if(typeof WX!=='undefined'&&!(WX.fc||[]).length)dkWx();
+    UI27.render(body,M,{per:DK.per,periods:DKP,setPer:dkPer,share:mobShare,greet:dkGreeting(),wx:typeof WX!=='undefined'?WX.fc:[],wxErr:typeof WX!=='undefined'&&WX.err,wxIcon,ymd:fbA?{y:Number(DATA.config.year),m:Number(DATA.config.month)||1}:{y:L.y,m:L.m},futPart:fut,partDay:day});
+    return}
+  body.innerHTML=dkView(M);dkFill();
 }
 function dkPer(p){DK.per=p;mobRender()}
 

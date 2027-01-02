@@ -823,7 +823,9 @@ body.skin-glass.pal-kimpton.mode-light:not(.mobHome) .main{padding-bottom:104px}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){body.skin-glass.pal-kimpton.mode-light{--gl1:rgba(255,255,255,.93);--gl2:rgba(255,255,255,.88);--gdk1:#1B1A14;--gdk2:#2A2619}}
 @media (prefers-reduced-transparency:reduce){body.skin-glass.pal-kimpton.mode-light{--gl1:#FBF9F2;--gl2:#FBF9F2;--gblur:none;--gdk1:#1B1A14;--gdk2:#1B1A14}}
 @media print{body.skin-glass.pal-kimpton.mode-light{background:#fff!important}}
-</style></head>
+</style><style>#yrSel{display:flex;gap:4px;margin:.55rem 1.1rem .2rem;padding:3px;border-radius:10px;background:rgba(255,255,255,.08)}#yrSel button{flex:1;border:0;background:transparent;color:rgba(255,255,255,.72);font:600 .78rem/1 inherit;font-family:inherit;padding:.45rem 0;border-radius:8px;cursor:pointer}#yrSel button.on{background:#F5C211;color:#161616}
+#yrBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:60;background:#161616;color:#fff;border-radius:12px;padding:.6rem .9rem;font-size:.85rem;box-shadow:0 8px 24px rgba(0,0,0,.25);white-space:nowrap}#yrBar button{margin-left:.6rem;border:0;border-radius:8px;background:#F5C211;color:#161616;font:600 .82rem/1 inherit;font-family:inherit;padding:.45rem .7rem;cursor:pointer}@media(max-width:900px){#yrBar{bottom:calc(76px + env(safe-area-inset-bottom));font-size:.78rem}}</style>
+</head>
 <body class="pal-kimpton mode-light area-fb" data-view="dash">
 <div class="login" id="login">
   <div class="loginBox">
@@ -980,7 +982,7 @@ try{const t=JSON.parse(localStorage.getItem('fbThemeV44')||'null');if(t&&['kimpt
 
 window.bootApp=function(INIT,ROLE,PUB){'use strict';
 YR.fix(INIT,window.__HOT);
-const PAST_Y=YR.viewY(),PAST=!!PAST_Y&&YR.years(INIT,window.__HOT).includes(PAST_Y)&&PAST_Y<(window.__HOT?YR.actY(window.__HOT):+INIT.config.year)&&YR.view(INIT,window.__HOT,PAST_Y);if(PAST)ROLE='view'; // consulta de un año cerrado: solo lectura
+const YR_LIST=YR.years(INIT,window.__HOT),PAST_Y=YR.viewY(),PAST=!!PAST_Y&&YR.years(INIT,window.__HOT).includes(PAST_Y)&&PAST_Y<(window.__HOT?YR.actY(window.__HOT):+INIT.config.year)&&YR.view(INIT,window.__HOT,PAST_Y);if(PAST)ROLE='view'; // consulta de un año cerrado: solo lectura
 const STORAGE_KEY='fbDraftV44';
 const IS_EDITOR=ROLE==='edit';
 const IS_OWNER=!!PUB&&['Rodrigo Ramos','Admin'].includes(PUB.name);const OWN_VIEWS=['entry','objectives','config'];
@@ -1067,7 +1069,8 @@ function scenariosForMonth(m=DATA.config.month){
 // F&B compara SIEMPRE Budget (Original) contra Forecast, sea cual sea el selector: son dos importes distintos y los dos se ven siempre
 const scnName=n=>/^original$/i.test(n||'')?'Budget':/^forecast/i.test(n||'')?'Forecast':String(n||'');
 function activeForDashboard(){let scs=scenariosForMonth(DATA.config.month);const b=scs.find(x=>/^original$/i.test(x))||scs.find(x=>/budget/i.test(x));if(b)return b;return scs.includes(DATA.activeScenario)?DATA.activeScenario:scs[0]}
-function compareForDashboard(){let scs=scenariosForMonth(DATA.config.month);const fcs=scs.filter(x=>/forecast/i.test(x));if(fcs.length){DATA.compareScenario=fcs[fcs.length-1];return DATA.compareScenario}if(!scs.includes(DATA.compareScenario))DATA.compareScenario=scs.find(s=>s!==activeForDashboard())||scs[0];return DATA.compareScenario}
+function compareForDashboard(){let scs=scenariosForMonth(DATA.config.month);const fcs=scs.filter(x=>/forecast/i.test(x));if(fcs.length){DATA.compareScenario=fcs[fcs.length-1];return DATA.compareScenario}if(Number(DATA.config.year)>2026)return DATA.compareScenario='Forecast'; // sin forecast oficial: se muestra vacío, nunca igual al Budget
+ if(!scs.includes(DATA.compareScenario))DATA.compareScenario=scs.find(s=>s!==activeForDashboard())||scs[0];return DATA.compareScenario}
 function activeForObjectives(){
   let m=Number(DATA.objectiveEditMonth||DATA.config.month||6),scs=scenariosForMonth(m);
   if(!DATA.objectiveActiveScenario)DATA.objectiveActiveScenario=scs.includes(DATA.activeScenario)?DATA.activeScenario:scs[0];
@@ -1973,7 +1976,7 @@ function hRef(key,m,fromM=m,frac=1){ // referencia mensual (el último mes puede
   o.ot=o.tot-o.rr-o.fb;return o;
 }
 function hPtdRef(m){ // comparador exacto "a la fecha" que trae el propio Flash (Forecast / Budget / 2025)
-  const x=HOT.ptdRef,L=hLastInfo();if(!x||x.key!==L.key||m!==L.m||!x[HST.cmp])return null;if(HST.cmp==='forecast26'&&HOT.ref&&HOT.ref.fc26&&HOT.ref.fc26.months[m])return null; // forecast único: el «a la fecha» sale del forecast oficial, no del que trae el Flash
+  const x=HOT.ptdRef,L=hLastInfo();if(!x||x.key!==L.key||m!==L.m||!x[HST.cmp])return null;if(HST.cmp==='forecast26'&&((HOT.ref&&HOT.ref.fc26&&HOT.ref.fc26.months[m])||!hasFc(m)))return null; // forecast único: el «a la fecha» sale del forecast oficial, no del que trae el Flash
   
   const c=x[HST.cmp];return{av:c.av,so:c.so,rr:c.rr,fb:c.fb,tot:c.tot,ot:c.tot-c.rr-c.fb};
 }
@@ -3910,9 +3913,17 @@ function syncMonthSelectors(){
   let qm=$('quickMonth');if(qm){if(qm.options.length!==12)qm.innerHTML=opts;qm.value=String(DATA.config.month)}
   let th=document.querySelector('.theme');if(th&&!th.value)th.value=THEME.pal;
 }
+function yrSelector(){ // año en pantalla: el activo y los cerrados (solo lectura)
+  const ys=PAST?[...new Set(YR_LIST)]:YR.years(DATA,HOT),cur=Number(DATA.config.year),u=$('sbUser');if(!u)return;let e=$('yrSel');
+  if(ys.length<2){if(e)e.remove();return}
+  if(!e){e=document.createElement('div');e.id='yrSel';u.insertAdjacentElement('afterend',e)}
+  e.innerHTML=ys.map(y=>`<button class="${y===cur?'on':''}" onclick="YR.setView(${y===ys[ys.length-1]?0:y})">${y}</button>`).join('');
+  let b=$('yrBar');if(PAST){if(!b){b=document.createElement('div');b.id='yrBar';document.body.appendChild(b)}b.innerHTML=`Estás viendo <b>${cur}</b>, cerrado y solo de lectura. <button onclick="YR.setView(0)">Volver a ${ys[ys.length-1]}</button>`}
+}
 function renderAll(){
   normalizeAnnual();setCurrentMonthObjectives();syncMonthSelectors();renderDashboard();
   try{renderEntry()}catch(e){console.warn(e)}
+  try{DK.rk='';if(document.body.classList.contains('mobHome'))mobRender();yrSelector()}catch(e){}
   updateSaveStatus(true);updateBackupBanner();
 }
 Object.assign(window,{
@@ -3961,7 +3972,7 @@ function mobIsMobile(){return true}
 const mEu=v=>(v==null||!isFinite(v))?'—':hn(Math.round(v),0)+' €';
 const mSg=v=>(v==null||!isFinite(v))?'—':(v>0.5?'+':v<-0.5?'−':'')+hn(Math.abs(Math.round(v)),0)+' €';
 const mCls=v=>v==null||!isFinite(v)?'':v>=0?'mp':'mn';
-function mPtd(key,L,m){const x=HOT.ptdRef;if(x&&x.key===L.key&&x[key]&&!(key==='forecast26'&&HOT.ref&&HOT.ref.fc26&&HOT.ref.fc26.months[m])){const c=x[key];return{av:c.av,so:c.so,rr:c.rr,fb:c.fb,tot:c.tot,ot:c.tot-c.rr-c.fb}}return hRef(key,m,m,L.d/L.dim)}
+function mPtd(key,L,m){const x=HOT.ptdRef;if(x&&x.key===L.key&&x[key]&&!(key==='forecast26'&&((HOT.ref&&HOT.ref.fc26&&HOT.ref.fc26.months[m])||!hasFc(m)))){const c=x[key];return{av:c.av,so:c.so,rr:c.rr,fb:c.fb,tot:c.tot,ot:c.tot-c.rr-c.fb}}return hRef(key,m,m,L.d/L.dim)}
 function mRow(n,real,sh,fcv,need,unit,o){
   o=o||{};const f=o.f||mEu,dev=sh!=null&&Math.abs(sh)>0.5?real/sh-1:null,dv=o.fd||mSg;
   const pct=o.full>0?Math.min(100,Math.max(0,real/o.full*100)):0,mk=o.full>0&&sh>0?Math.min(100,sh/o.full*100):0;
@@ -4028,6 +4039,7 @@ function mobSheet(on){const s=$('mSheet');if(!s)return;if(on===false){s.classLis
   const it=(l,f)=>`<button class="mSI" onclick="${f}">${l}</button>`;let h='';
   if(HAS_HOT)h+='<div class="mSG">Previsión y análisis</div>'+it('Reservas',"mobView('rsv')")+it('Meteo y revenue',"mobView('wx')")+it('PickUp',"mobView('pu')")+it('Forecast hotel',"mobView('fz')");
   h+='<div class="mSG">Food & Beverage</div>'+it('Acumulado YTD',"mobView('dash-ytd')")+it('Forecast F&B',"mobView('forecast')")+it('Resumen F&B',"mobView('summary')");if(IS_OWNER)h+=it('Entrada diaria',"mobView('entry')")+it('Objetivos',"mobView('objectives')")+it('Configurar',"mobView('config')");
+  if(!PAST&&YR.years(DATA,HOT).length>1||PAST){h+='<div class="mSG">Año</div>'+(PAST?YR_LIST:YR.years(DATA,HOT)).map((y,i,a)=>it(y+(y===Number(DATA.config.year)?' · en pantalla':''),'YR.setView('+(i===a.length-1?0:y)+')')).join('')}
   h+='<div class="mSG">Datos</div>';
   if(IS_EDITOR)h+=it('Cargar datos',"mobSheet(false);dataOpen()")+it('Publicar datos',"mobSheet(false);publishData()");
   h+=it('Tarjeta WhatsApp',"mobSheet(false);mobShare()")+it('Cerrar sesión','logout()');
@@ -4058,7 +4070,7 @@ function dkWinH(L,per){
   return ks.filter(k=>k.slice(0,4)===y);
 }
 function dkSum(keys){const o={av:0,so:0,rr:0,fb:0,ot:0};keys.forEach(k=>{const x=HOT.days[k];o.av+=x.av;o.so+=x.so;o.rr+=x.rr;o.fb+=x.fb;o.ot+=x.ot});o.tot=o.rr+o.fb+o.ot;return o}
-function dkRefSum(rk,keys){const R=HOT.ref[rk],o={av:0,so:0,rr:0,fb:0,tot:0};keys.forEach(k=>{const M=+k.slice(5,7)-1,dim=hdim(+k.slice(0,4),M+1);o.av+=(R.avail[M]||0)/dim;o.so+=(R.sold[M]||0)/dim;o.rr+=(R.rooms[M]||0)/dim;o.fb+=(R.fb[M]||0)/dim;o.tot+=(R.total[M]||0)/dim});o.ot=o.tot-o.rr-o.fb;return o}
+function dkRefSum(rk,keys){const R=HOT.ref[rk],o={av:0,so:0,rr:0,fb:0,tot:0};keys.forEach(k=>{if(rk==='forecast26'&&!hasFc(+k.slice(5,7)))o.so=o.rr=o.fb=o.tot=NaN;const M=+k.slice(5,7)-1,dim=hdim(+k.slice(0,4),M+1);o.av+=(R.avail[M]||0)/dim;o.so+=(R.sold[M]||0)/dim;o.rr+=(R.rooms[M]||0)/dim;o.fb+=(R.fb[M]||0)/dim;o.tot+=(R.total[M]||0)/dim});o.ot=o.tot-o.rr-o.fb;return o}
 function dkItem(n,real,sh,fcv,full,need,o){o=o||{};return{n,real,sh,fc:fcv,full,need,f:o.f||dkE,fd:o.fd||dkS,dev:o.dev!==undefined?o.dev:dkRat(real,sh),nl:o.nl,fn:o.fn}}
 function dkOtb(L,cap){
   const o=hOtbLatest();if(!o)return null;const t0=new Date(L.key+'T12:00:00').getTime(),rows=[];
@@ -4100,20 +4112,20 @@ function dkModelH(area,per){
   const kp=[
     {l:rooms?'Ingresos habitaciones':'Ingresos hotel',v:dkE(sA),s:'vs Budget a la fecha',chip:dev,bar:fm0?sA/fm0:null,mk:fm0?sB/fm0:null},
     Object.assign({l:'Deberíamos llevar',v:dkE(sB),s:'Budget a la fecha · '+(fm0?hn(sB/fm0*100,0)+' % del mes':'')},{bar:fm0?sB/fm0:null,mk:fm0?sA/fm0:null}),
-    Object.assign({l:'vs Forecast 13 nov',v:dkS(fcd),s:'Forecast a la fecha: '+dkE(sF),chip:dkRat(sA,sF)},bm2(sA,sF)),
-    Object.assign({l:'Cierre del mes · motor',v:pj!=null?dkE(pj):'—',s:pj!=null?'vs Budget '+dkP(dkRat(pj,bm))+' · vs Forecast '+dkP(dkRat(pj,fm)):'sin proyección'},pj!=null?bm2(pj,bm):{}),
+    Object.assign({l:'vs Forecast',v:dkS(fcd),s:isFinite(sF)?HCMP.forecast26+' a la fecha: '+dkE(sF):'Forecast oficial de '+L.y+' sin cargar',chip:isFinite(sF)?dkRat(sA,sF):null},isFinite(sF)?bm2(sA,sF):{}),
+    Object.assign({l:'Cierre del mes · motor',v:pj!=null?dkE(pj):'—',s:pj!=null?'vs Budget '+dkP(dkRat(pj,bm))+(fm>0?' · vs Forecast '+dkP(dkRat(pj,fm)):''):'sin proyección'},pj!=null?bm2(pj,bm):{}),
     {l:rem?'Hay que hacer al día':'Objetivo diario',v:dkE(needOf(mk)),s:rem?rem+' días restantes':'Budget por día'},
     sixth];
   // serie acumulada del mes / año por meses
   let cum=null;
   if(per==='ano'){
-    const ms=[];for(let i=1;i<=12;i++){const ra=i<=m?hAgg(i,i===m?L.d:99):null;ms.push({m:i,real:ra?sel(ra):null,bud:sel(hRef('budget26',i,i,1)),fc:sel(hRef('forecast26',i,i,1)),proj:i===m&&pj!=null?pj:null})}
+    const ms=[];for(let i=1;i<=12;i++){const ra=i<=m?hAgg(i,i===m?L.d:99):null;ms.push({m:i,real:ra?sel(ra):null,bud:sel(hRef('budget26',i,i,1)),fc:sel(hRef('forecast26',i,i,1))||null,proj:i===m&&pj!=null?pj:null})}
     cum={kind:'year',ms};
   }else{
     const dim=L.dim,real=[],bud=[],fc=[],pr=[];let c=0;const dd=DK.days||[],byD={};dd.forEach(x=>{byD[x.d]=x});let pc=null;
     for(let d=1;d<=dim;d++){const k=L.y+'-'+wxP(m)+'-'+wxP(d),x=HOT.days[k];
       if(d<=L.d&&x){c+=sel(x.tot!=null?x:{tot:x.rr+x.fb+x.ot,rr:x.rr});real.push(c)}else real.push(null);
-      bud.push(sel(Bm)*d/dim);fc.push(sel(Fm)*d/dim);
+      bud.push(sel(Bm)*d/dim);fc.push(isFinite(sel(Fm))?sel(Fm)*d/dim:null);
       if(d===L.d)pc=c;
       if(d>L.d&&pj!=null&&pc!=null){const x2=byD[d];const inc=x2?(rooms?x2.rv:x2.rv+x2.fb+perRoom*x2.rn):(pj-pc)/Math.max(1,dim-L.d);pc+=inc;pr.push(pc)}else pr.push(d===L.d&&pj!=null?c:null)}
     cum={kind:'cum',dim,today:L.d,real,bud,fc,proj:pr};
@@ -4159,14 +4171,14 @@ function dkModelF(per){
   const bm2=(x,y)=>{const q=Math.max(x||0,y||0,1e-9);return{bar:Math.max(0,x||0)/q,mk:Math.max(0,y||0)/q}};
   const kp=[{l:'Ingresos F&B',v:dkE(tot),s:'vs '+scnName(sc)+' a la fecha',chip:dev,bar:tf>0?tot/tf:null,mk:tf>0?tb/tf:null},
     Object.assign({l:'Deberíamos llevar',v:dkE(tb),s:scnName(sc)+' a la fecha'+(tf>0?' · '+hn(tb/tf*100,0)+' % del mes':'')},{bar:tf>0?tb/tf:null,mk:tf>0?tot/tf:null}),
-    Object.assign({l:'vs '+scnName(cmp),v:fcd==null?'—':dkS(fcd),s:tc>0?scnName(cmp)+' a la fecha: '+dkE(tc)+(rem&&fm>0?' · hay que hacer '+dkE(Math.max(0,fm-tot)/rem)+'/día':''):'sin escenario',chip:tc>0?dkRat(tot,tc):null},tc>0?bm2(tot,tc):{}),
-    Object.assign({l:'Cierre del mes · motor',v:pj!=null?dkE(pj):'—',s:pj!=null?'vs '+scnName(sc)+' '+dkP(dkRat(pj,bm))+' · vs '+scnName(cmp)+' '+dkP(dkRat(pj,fm)):'sin proyección'},pj!=null?bm2(pj,bm):{}),
+    Object.assign({l:'vs '+scnName(cmp),v:fcd==null?'—':dkS(fcd),s:tc>0?scnName(cmp)+' a la fecha: '+dkE(tc)+(rem&&fm>0?' · hay que hacer '+dkE(Math.max(0,fm-tot)/rem)+'/día':''):'Forecast oficial de '+Y+' sin cargar',chip:tc>0?dkRat(tot,tc):null},tc>0?bm2(tot,tc):{}),
+    Object.assign({l:'Cierre del mes · motor',v:pj!=null?dkE(pj):'—',s:pj!=null?'vs '+scnName(sc)+' '+dkP(dkRat(pj,bm))+(fm>0?' · vs '+scnName(cmp)+' '+dkP(dkRat(pj,fm)):''):'sin proyección'},pj!=null?bm2(pj,bm):{}),
     {l:rem?'Hay que hacer al día':'Objetivo diario',v:dkE(needT),s:rem?scnName(sc)+' · '+rem+' días restantes':scnName(sc)+' por día'},
     {l:'F&B por hab. ocupada',v:fpr!=null?dkE(fpr):'—',s:'Ingresos F&B ÷ hab. vendidas',bar:fpr!=null&&tot>0?Math.min(1,fpr/(fpr*1.6)):null}];
   let cum;
   if(per==='ano'){const ms=[];for(let i=1;i<=12;i++){let r=0,b=0,c=0;if(i<=mS){const mx=i===mS?last:dim(i);for(let d=1;d<=mx;d++){const x=rowOf[i+'-'+d];V.forEach(v=>{r+=x?parseValue(x[v]):0})}}V.forEach(v=>{b+=Number((ob(i)[v]||{})[sc]||0);c+=Number((ob(i)[v]||{})[cmp]||0)});ms.push({m:i,real:i<=mS?r:null,bud:b,fc:c,proj:i===mS&&pj!=null?pj:null})}cum={kind:'year',ms}}
   else{const dd=DK.days||[],by={};dd.forEach(x=>{by[x.d]=x});const real2=[],bud2=[],fc2=[],pr=[];let c=0,cb=0,cf=0,pc=null;
-    for(let d=1;d<=L.dim;d++){const r=rowOf[mS+'-'+d];let dr=0,db=0,df=0;V.forEach(v=>{dr+=r?parseValue(r[v]):0;db+=dB(v,mS,sc);df+=dB(v,mS,cmp)});cb+=db;cf+=df;bud2.push(cb);fc2.push(cf);
+    for(let d=1;d<=L.dim;d++){const r=rowOf[mS+'-'+d];let dr=0,db=0,df=0;V.forEach(v=>{dr+=r?parseValue(r[v]):0;db+=dB(v,mS,sc);df+=dB(v,mS,cmp)});cb+=db;cf+=df;bud2.push(cb);fc2.push(fm>0?cf:null);
       if(d<=last){c+=dr;real2.push(c)}else real2.push(null);if(d===last)pc=c;
       if(d>last&&pj!=null&&pc!=null){const x2=by[d];let inc=0;if(x2)V.forEach(v=>{inc+=(x2.ven&&x2.ven[v])||0});else inc=(pj-pc)/Math.max(1,L.dim-last);pc+=inc;pr.push(pc)}else pr.push(d===last&&pj!=null?c:null)}
     cum={kind:'cum',dim:L.dim,today:last,real:real2,bud:bud2,fc:fc2,proj:pr}}
@@ -4196,7 +4208,7 @@ function dkCum(c,pj,W,H){
       if(x.proj!=null)s+=`<rect x="${cx-bw*.3}" y="${y(x.proj)}" width="${bw*.6}" height="${T+ih-y(x.proj)}" rx="6" fill="#2A7F8E" opacity=".18"/>`;
       if(x.real!=null)s+=`<rect x="${cx-bw*.3}" y="${y(x.real)}" width="${bw*.6}" height="${Math.max(1,T+ih-y(x.real))}" rx="6" fill="#161616"/>`;
       else s+=`<rect x="${cx-bw*.3}" y="${y(x.bud)}" width="${bw*.6}" height="${T+ih-y(x.bud)}" rx="6" fill="#161616" opacity=".06"/>`;
-      s+=`<line x1="${cx-bw*.38}" x2="${cx+bw*.38}" y1="${y(x.bud)}" y2="${y(x.bud)}" stroke="#9A978D" stroke-width="2.4" stroke-linecap="round"/><line x1="${cx-bw*.38}" x2="${cx+bw*.38}" y1="${y(x.fc)}" y2="${y(x.fc)}" stroke="#C79A12" stroke-width="2.4" stroke-linecap="round"/><text x="${cx}" y="${H-8}" class="dAx" text-anchor="middle">${months[i].slice(0,3)}</text>`});
+      s+=`<line x1="${cx-bw*.38}" x2="${cx+bw*.38}" y1="${y(x.bud)}" y2="${y(x.bud)}" stroke="#9A978D" stroke-width="2.4" stroke-linecap="round"/>${x.fc>0?`<line x1="${cx-bw*.38}" x2="${cx+bw*.38}" y1="${y(x.fc)}" y2="${y(x.fc)}" stroke="#C79A12" stroke-width="2.4" stroke-linecap="round"/>`:''}<text x="${cx}" y="${H-8}" class="dAx" text-anchor="middle">${months[i].slice(0,3)}</text>`});
     return `<svg viewBox="0 0 ${W} ${H}" class="dSvg" role="img" aria-label="Ingresos por mes">${s}</svg>`;
   }
   const all=[...c.real,...c.bud,...c.fc,...c.proj].filter(v=>v!=null),mx=Math.max(1,...all)*1.08,X=d=>L+iw*(d-1)/(c.dim-1),Y=v=>T+ih-ih*(v/mx);

@@ -2738,7 +2738,7 @@ function fzPage(){
   const rzRows=R.map(r=>`<tr><td class="vn">${r.h===0?'Cierre '+lab(r):'+'+r.h+' · '+lab(r)}</td><td>${wtxt('rn',r)}</td><td>${wtxt('fbh',r)}</td></tr>`).join('');
   const ys=run.yoy,s0=R.find(r=>r.S&&r.S.lyRn>0&&r.LY);
   const facts=[
-    ys?`Tendencia interanual (últimos ${ys.n} meses cerrados, ${ys.ms.slice().reverse().map(m=>months[m-1].slice(0,3)).join('/')}): hab. vendidas <b>${ys.rn>=1?'+':'−'}${hn(Math.abs(ys.rn-1)*100,1)}%</b>, room revenue <b>${ys.rv>=1?'+':'−'}${hn(Math.abs(ys.rv-1)*100,1)}%</b>, F&amp;B por habitación <b>${ys.fbr>=1?'+':'−'}${hn(Math.abs(ys.fbr-1)*100,1)}%</b> frente a 2025.`:'Sin 2025 para calcular la tendencia interanual.',
+    ys?`Tendencia interanual (últimos ${ys.n} meses cerrados, ${ys.ms.slice().reverse().map(m=>months[m-1].slice(0,3)).join('/')}): hab. vendidas <b>${ys.rn>=1?'+':'−'}${hn(Math.abs(ys.rn-1)*100,1)}%</b>, room revenue <b>${ys.rv>=1?'+':'−'}${hn(Math.abs(ys.rv-1)*100,1)}%</b>, F&amp;B por habitación <b>${ys.fbr>=1?'+':'−'}${hn(Math.abs(ys.fbr-1)*100,1)}%</b> frente a ${L.y-1}.`:'Aún no hay meses cerrados de este año para calcular la tendencia interanual.',
     s0?`Ritmo de reservas: hoy hay en libros ${fzEur(s0.S.otbRn)} hab. para ${months[s0.M-1].toLowerCase()} frente a ${fzEur(s0.S.lyRn)} a esta misma fecha el año pasado; el año pasado cerró en ${fzEur(s0.LY.rn)}.`:'',
     (()=>{const r=R.find(x=>x.banqCut>0||x.h===0);return r&&r.h===0?`Banquetes: son segmento grupo; en lo que queda de ${months[r.M-1].toLowerCase()} hay ${hn(r.gRem,0)} hab. de grupo en libros${r.gRem<=0?', así que no se prevé más banquete (recorte de '+fzEur(r.banqCut)+' € frente al ratio normal)':''}. Si hay un evento que no esté en libros, habrá que indicarlo (calendario de eventos, pendiente).`:''})(),
     `F&B: relación con la ocupación = <b>€ de F&amp;B por habitación vendida</b>, con su estacionalidad y la tendencia interanual; después se reparte por venue según su aportación histórica por habitación.`,
@@ -4047,7 +4047,7 @@ function mobSheet(on){const s=$('mSheet');if(!s)return;if(on===false){s.classLis
 }
 // ======================= v62 · dashboard de escritorio =======================
 const DK={per:'mes',run:null,rk:''};
-setTimeout(()=>{try{renderDashboard()}catch(e){console.warn(e)}},0); // el primer pintado ocurre antes de tener el motor
+setTimeout(()=>{try{renderDashboard()}catch(e){console.warn(e)}try{yrSelector()}catch(e){console.warn(e)}},0); // el primer pintado ocurre antes de tener el motor
 const DKP=[['hoy','Hoy'],['sem','Semana'],['mes','Mes'],['ano','Año']];
 const DKC=['#161616','#C79A12','#2A7F8E','#B65C4A','#7A8F5B','#A9A69C'];
 const dkAx=v=>Math.abs(v)>=1000?hn(v/1000,0)+'k':hn(v,0);

@@ -224,7 +224,7 @@ function month(r,ctx){
       if(ihg0||(C.sp.closed[v]&&r.h===1&&!(vals.f>0))){val=0;why=ihg0?'cerrado según el forecast IHG':'cerrado';days.forEach(d=>{d.fb-=d.ven[v]||0;d.ven[v]=0})}
       else{
         const rr=vals.r>0&&old.RN>0?vals.r*r.RN/old.RN:vals.r;const vv={f:vals.f,r:rr,b:vals.b,g:bq?vals.g:undefined,u:undefined};
-        const b=blend(vv,r.h,0,bq?(vals.g>0||vals.f>0?['f','g','b']:['b']):['f','r','b'],'ven'); // banquetes: grupos, eventos y forecast oficial; nunca por habitaciónval=b?b.val:(o.val||0);
+        const b=blend(vv,r.h,0,bq?(vals.g>0||vals.f>0?['f','g','b']:['b']):['f','r','b'],'ven'); /* banquetes: grupos, eventos y forecast oficial; nunca por habitación */ val=b?b.val:(o.val||0);
         if(bq){days.forEach(d=>{d.fb-=d.ven[v]||0;d.ven[v]=0});bqDays(days,Y,M,val)}
         else{const t=sum(days.map(d=>d.ven[v]||0)),k=t>0?val/t:0;days.forEach(d=>{const n=(d.ven[v]||0)*k;d.fb+=n-(d.ven[v]||0);d.ven[v]=n})}
       }

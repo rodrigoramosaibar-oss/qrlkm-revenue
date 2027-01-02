@@ -7,7 +7,7 @@ try{if(q==='27')localStorage.setItem(KEY,'1');if(q==='0')localStorage.removeItem
 if(root.UI27_FORCE)on=true;
 const RED=!!(root.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches);
 let th='noche';try{th=localStorage.getItem(TK)||'noche'}catch(e){}
-const VER=root.UI27_VER||'1';
+const VER=(((doc.currentScript||{}).src||'').match(/[?&]v=(\w+)/)||[])[1]||'1';
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const nf=(v,d)=>Number(v||0).toLocaleString('de-DE',{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
 const E=v=>v==null||!isFinite(v)?'—':nf(Math.round(v))+' €',K=v=>Math.abs(v)>=1e6?nf(v/1e6,2)+' M€':Math.abs(v)>=1000?nf(v/1000,Math.abs(v)<10000?1:0)+'k':nf(v);

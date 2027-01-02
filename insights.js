@@ -199,7 +199,7 @@ function bqHtml(){
     <div class="insTrack"><span class="o" style="width:${P(base)}%"></span>${r.app>base?`<span class="p" style="left:${P(base)}%;width:${P(r.app)-P(base)}%"></span>`:''}${r.ihg?`<i class="mk f" style="left:${P(r.ihg)}%"></i>`:''}${r.bud?`<i class="mk b" style="left:${P(r.bud)}%"></i>`:''}</div>
     <div class="s">${r.cur?`Facturado <b>${K(r.real)}</b>`:`Group Pace en libros <b>${r.gpv!=null?K(r.gpv):'—'}</b>`}${cov!=null?` (${hn(cov*100)} % del Budget)`:''} · la app prevé <b>${r.app!=null?K(r.app):'—'}</b>${r.bud?` · Budget ${K(r.bud)}`:''}${r.ihg?` · IHG ${K(r.ihg)}`:''}.
     <span class="insEvS"><em class="ev D">${r.st.D.n} · ${hn(r.st.D.p)} pax</em><em class="ev T">${r.st.T.n} · ${hn(r.st.T.p)} pax</em><em class="ev P">${r.st.P.n} · ${hn(r.st.P.p)} pax</em></span></div></div>`}).join('');
-  const gpA=gp&&gp.asof,evA=ev&&ev.asof,old=d=>d&&dn(L.key)-dn(d)>10;
+  const gpA=gp&&gp.asof,evA=ev&&(ev.asof||String(ev.upd||'').slice(0,10)),old=d=>d&&dn(L.key)-dn(d)>10;
   return card('insBq','Embudo de banquetes','Cuánto falta por cerrar comercialmente',`<div class="insLeg"><span><i class="o"></i>Facturado / firmado (Group Pace)</span><span><i class="p"></i>Esperado por la app (eventos ponderados)</span><span><i class="mk f"></i>IHG</span><span><i class="mk b"></i>Budget</span></div>${body}<p class="hnote">Eventos del calendario por estado (nº · pax): <em class="ev D">Definite</em> <em class="ev T">Tentative</em> <em class="ev P">Prospect</em>. Group Pace del ${gpA||'—'}${old(gpA)?' <b class="neg">(desactualizado: súbelo de nuevo)</b>':''}; calendario de eventos del ${evA||'—'}${old(evA)?' <b class="neg">(desactualizado)</b>':''}.</p>`);
 }
 

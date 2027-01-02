@@ -58,7 +58,7 @@ function Sea(canvas,opt){
       for(let s=0;s<o.h.length;s++){if(go){o.v[s]+=((o.t[s]-o.h[s])*60-o.v[s]*11.5)*dt;o.h[s]+=o.v[s]*dt;if(Math.abs(o.t[s]-o.h[s])>.003||Math.abs(o.v[s])>.01)mv=true}else mv=true;
         const hh=Math.max(.0001,o.h[s]-(s?.03:0));V.set(sx,hh,hot?1.16:1);P.set(X(i),y+o.l+(s?.03:0),0);M4.compose(P,Q,hh<.01?V.set(0,0,0):V);S.inst[s].setMatrixAt(i,M4);y+=Math.max(0,o.h[s]);C.setScalar(hot?1.25:.28+.72*o.dl);S.inst[s].setColorAt(i,C);S.inst[s].glow.instanceColor=S.inst[s].instanceColor}
       if(go){o.gv+=((o.gt-o.g)*60-o.gv*11.5)*dt;o.g+=o.gv*dt;if(Math.abs(o.gt-o.g)>.003)mv=true;o.p+=(o.pt-o.p)*Math.min(1,dt*5)}
-      V.set(sx,Math.max(.0001,o.g),1);if(o.g<.01)V.set(0,0,0);P.set(X(i),o.l,0);M4.compose(P,Q,V);S.ghost.setMatrixAt(i,M4);
+      {const gh=o.g-y;V.set(sx,Math.max(.0001,gh),1);if(gh<.02)V.set(0,0,0);P.set(X(i),o.l+y+(y>.02?.03:0),0)} /* la previsión se apoya sobre lo ya hecho */M4.compose(P,Q,V);S.ghost.setMatrixAt(i,M4);
       V.set(ww,1,1);if(o.p<.02)V.set(0,0,0);P.set(X(i),o.p,0);M4.compose(P,Q,V);S.plate.setMatrixAt(i,M4);o.top=Math.max(y,o.g)+o.l}
     S.inst.forEach(m=>{m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true});S.ghost.instanceMatrix.needsUpdate=true;S.plate.instanceMatrix.needsUpdate=true;
     U.t.value+=S.red?0:dt;r.render(sc,cam);if(opt.onFrame)opt.onFrame(api);

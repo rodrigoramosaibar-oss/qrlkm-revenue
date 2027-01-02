@@ -3314,7 +3314,7 @@ function fbWaCardInner(){
   const {o:o0,t}=waBase(c,F,'F&amp;B',label);let o=o0;
   const rev=isYTD?s.ytdRevenue:s.revenue,obj=isYTD?s.ytdObjective:s.expectedRevenue,vb=obj?rev/obj-1:null;
   o+=t(60,266,'REVENUE F&amp;B',24,600,c.mut)+t(60,350,hn(rev)+' €',96,800,c.ink);
-  const sn=/forecast/i.test(s.scenario||'')?'Forecast':/budget/i.test(s.scenario||'')?'Budget':String(s.scenario||'objetivo');
+  const sn=/forecast/i.test(s.scenario||'')?'Forecast':/budget|original/i.test(s.scenario||'')?'Budget':String(s.scenario||'objetivo');
   const fcOf=x=>{const dd=Number(x.DiasApertura)||s.monthDays;return isYTD?ytdObjectiveForVenue(x.Outlet,s.compare,s.lastDay):Number(x.ObjetivoComparado||0)/dd*Math.min(s.lastDay,dd)};
   const hasC0=!!s.compare&&s.compare!==s.scenario,fcT0=hasC0?s.outlets.reduce((q,x)=>q+fcOf(x),0):0,hasC=fcT0>0;
   let fcTot=fcT0,fcFull=hasC?(isYTD?0:s.totalCompare):0,cn=/forecast/i.test(s.compare||'')?'FORECAST':String(s.compare||'').toUpperCase(),cnl=/forecast/i.test(s.compare||'')?'Forecast':String(s.compare||''),hSrc=false;

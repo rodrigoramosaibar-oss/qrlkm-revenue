@@ -932,7 +932,7 @@ body.skin-glass.pal-kimpton.mode-light:not(.mobHome) .main{padding-bottom:104px}
 <div id="rooms" class="view"></div>
 <div id="otb" class="view"></div><div id="rsv" class="view"></div>
 <div id="wx" class="view"></div>
-<div id="pu" class="view"></div><div id="fz" class="view"></div><div id="m2" class="view"></div><div id="dq" class="view"></div><script src="insights.js?v=4"></script><script src="fz3.js?v=7"></script><script src="motor2.js?v=3"></script><script src="grc.js?v=2"></script><script src="datos.js?v=4"></script><script src="nuevos.js?v=3"></script>
+<div id="pu" class="view"></div><div id="fz" class="view"></div><div id="m2" class="view"></div><div id="dq" class="view"></div><script src="anual.js?v=1"></script><script src="insights.js?v=5"></script><script src="fz3.js?v=8"></script><script src="motor2.js?v=4"></script><script src="grc.js?v=2"></script><script src="datos.js?v=5"></script><script src="nuevos.js?v=4"></script>
 <div id="entry" class="view" data-edit><div class="entry">
 <section class="formPanel"><h2>Entrada diaria</h2><p class="small" style="margin-bottom:.9rem">Carga el revenue por venue. Puedes sumar importes con +, por ejemplo 120+35,50+18.</p><div class="formGrid" id="dailyForm"></div><div class="totalLine"><span>Total día</span><b id="formTotal">0,00K€</b></div><label style="display:block;margin:.9rem 0 .3rem;font-size:.8rem;color:var(--muted)">Comentario del día (notas de turno, incidencias)</label><textarea id="dayCommentBox" style="width:100%;min-height:5rem" placeholder="Qué pasó hoy: eventos, clima, incidencias…" onchange="saveDayComment(this.value)"></textarea><button class="btn primary wide" onclick="saveDay()">Guardar día y recalcular</button>
 <details class="paste"><summary>Pegar varios días desde Excel</summary><p class="small" style="margin:.4rem 0 .6rem">Una fila por día: <code>Día, Venue1, Venue2, ...</code> separados por tabulador o punto y coma, en el orden de las columnas de la tabla.</p><textarea id="pasteArea" placeholder="1&#9;2649,55&#9;651,13&#9;949,98"></textarea><button class="btn primary wide" style="margin-top:.6rem" onclick="importPaste()">Importar filas pegadas</button><div class="small" id="pasteResult" style="margin-top:.5rem"></div></details>
@@ -979,15 +979,17 @@ try{const t=JSON.parse(localStorage.getItem('fbThemeV44')||'null');if(t&&['kimpt
 <script>
 
 window.bootApp=function(INIT,ROLE,PUB){'use strict';
+YR.fix(INIT,window.__HOT);
+const PAST_Y=YR.viewY(),PAST=!!PAST_Y&&YR.years(INIT,window.__HOT).includes(PAST_Y)&&PAST_Y<(window.__HOT?YR.actY(window.__HOT):+INIT.config.year)&&YR.view(INIT,window.__HOT,PAST_Y);if(PAST)ROLE='view'; // consulta de un año cerrado: solo lectura
 const STORAGE_KEY='fbDraftV44';
 const IS_EDITOR=ROLE==='edit';
 const IS_OWNER=!!PUB&&['Rodrigo Ramos','Admin'].includes(PUB.name);const OWN_VIEWS=['entry','objectives','config'];
 const months=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const weekdaysShort=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
 let DATA=JSON.parse(JSON.stringify(INIT));
-if(IS_EDITOR){try{const L=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');if(L&&L.annualDaily&&(L.lastSaved||'')>(INIT.lastSaved||'')){if((L.lastPublishedAt||'')>=(INIT.lastPublishedAt||INIT.lastSaved||''))DATA=L;else mergeDaily(DATA,L)}}catch(e){console.warn(e)}}
+if(IS_EDITOR){try{const L=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');if(L&&L.annualDaily&&(L.lastSaved||'')>(INIT.lastSaved||'')){if((L.lastPublishedAt||'')>=(INIT.lastPublishedAt||INIT.lastSaved||''))DATA=L;else mergeDaily(DATA,L);YR.fix(DATA,window.__HOT)}}catch(e){console.warn(e)}}
 function mergeDaily(T,S){ // combina por día: gana la carga de Flash más reciente de cada día (nunca se pisa un día cargado por otra persona)
-  if(!S||!S.annualDaily||!T||!T.annualDaily)return 0;const Y=(T.config&&T.config.year)||(S.config&&S.config.year),key=r=>Y+'-'+String(r.Mes).padStart(2,'0')+'-'+String(r['Día']).padStart(2,'0');
+  if(!S||!S.annualDaily||!T||!T.annualDaily)return 0;const yS=+(S.config||{}).year||2026,yT=+(T.config||{}).year||2026;if(yS<yT)return 0;if(yS>yT)YR.rollData(T,window.__HOT,yS);const Y=(T.config&&T.config.year)||(S.config&&S.config.year),key=r=>Y+'-'+String(r.Mes).padStart(2,'0')+'-'+String(r['Día']).padStart(2,'0');
   const at=(X,d)=>{const L=X.flashLoads||[],l=L.find(x=>x.d===d);if(l)return l.at||'';if((X.flashEst||[]).includes(d)){let t='';L.forEach(x=>{if(x.d>d&&x.d.slice(0,7)===d.slice(0,7)&&(!t||x.d<t.d))t=x});return t?t.at||'':''}return''};
   let n=0;S.annualDaily.forEach(sr=>{const d=key(sr),ts=at(S,d);if(!ts||ts<=at(T,d))return;const tr=T.annualDaily.find(r=>+r.Mes===+sr.Mes&&+r['Día']===+sr['Día']);if(!tr)return;
     (T.venues||[]).concat(['Total día']).forEach(v=>{if(v in sr)tr[v]=sr[v]});
@@ -1054,7 +1056,7 @@ function monthObjectives(m=DATA.config.month){
   const o=DATA.monthlyObjectives[String(Number(m)||1)];fcObjFix(Number(m)||1,o);return o;
 }
 // Forecast único: en los meses del Excel de forecast (IHG) manda ese archivo; se descartan los «Forecast 1/2/3» de los objetivos por venue
-function fcObjFix(M,o){let F=null;try{F=HOT&&HOT.ref&&HOT.ref.fc26}catch(e){}if(!F||!F.months[M]||DATA.config.year!==2026)return;const f=F.months[M].f;getVenues().forEach(v=>{const k=b27Ven(v);if(!k)return;let val=f[k];if(val==null&&f.fb>0)val=0;if(val==null)return;const x=o[v]=o[v]||{};const ks=new Set(Object.keys(x).filter(n=>/^Forecast/i.test(n)));[DATA.activeScenario,DATA.compareScenario].forEach(n=>{if(/^Forecast/i.test(n||''))ks.add(n)});if(!ks.size)ks.add('Forecast 1');ks.forEach(n=>{x[n]=val})})} // se conservan los nombres «Forecast 1/2/3» (la pantalla puede tenerlos elegidos) pero todos valen lo mismo: el forecast del Excel
+function fcObjFix(M,o){let F=null;try{F=HOT&&HOT.ref&&HOT.ref.fc26}catch(e){}if(!F||!F.months[M]||DATA.config.year!==(F.year||2026))return;const f=F.months[M].f;getVenues().forEach(v=>{const k=b27Ven(v);if(!k)return;let val=f[k];if(val==null&&f.fb>0)val=0;if(val==null)return;const x=o[v]=o[v]||{};const ks=new Set(Object.keys(x).filter(n=>/^Forecast/i.test(n)));[DATA.activeScenario,DATA.compareScenario].forEach(n=>{if(/^Forecast/i.test(n||''))ks.add(n)});if(!ks.size)ks.add('Forecast 1');ks.forEach(n=>{x[n]=val})})} // se conservan los nombres «Forecast 1/2/3» (la pantalla puede tenerlos elegidos) pero todos valen lo mismo: el forecast del Excel
 function scenariosForMonth(m=DATA.config.month){
   let mo=monthObjectives(m)||{},set=new Set();
   getVenues().forEach(v=>Object.keys(mo[v]||{}).forEach(k=>{if(k!=='DiasApertura')set.add(k)}));
@@ -1754,7 +1756,8 @@ function flashModalEl(){
   m.addEventListener('drop',e=>{e.preventDefault();const fl=e.dataTransfer?Array.from(e.dataTransfer.files):[];if(fl.length){if(!IS_EDITOR){toast('Tu usuario no puede cargar datos.');return}dataHandle(fl)}});
   return m;
 }
-function flashClose(){const m=$f('flashModal');if(m)m.classList.remove('show');FLASH_ST=null}
+function yrUndo(){if(YR.undo()){yrNames();try{renderAll();hRender()}catch(e){console.warn(e)}}}
+function flashClose(){const m=$f('flashModal');if(m)m.classList.remove('show');FLASH_ST=null;yrUndo()}
 function flashOpen(){
   if(!IS_EDITOR){toast('Tu usuario no puede cargar datos.');return}
   document.body.classList.remove('navopen');
@@ -1773,7 +1776,8 @@ async function flashHandleFile(file){
   try{
     const pages=await flashReadPdf(file);
     const F=parseFlash(pages),B=flashBuild(F);
-    FLASH_ST={F,B,file:file.name,mode:'ptd'};
+    YR.undo();const newY=F.date.y===Number(DATA.config.year)+1;if(newY){YR.begin(DATA,HOT,F.date.y);yrNames()} // primer Flash de un año nuevo: se archiva el anterior al guardar; si se cancela, se deshace
+    FLASH_ST={F,B,file:file.name,mode:'ptd',newY};
     FLASH_ST.H=(typeof hotelFlashPlan==='function'&&HOT_EDIT)?hotelFlashPlan(F):null;
     const c0=flashCompute();
     if(Object.values(c0.res).some(r=>r.save<-0.5)){FLASH_ST.mode='day';FLASH_ST.autoDay=true}
@@ -1829,6 +1833,7 @@ function flashStep2(){
     +B.issues.map(t=>`<li class="ko">✗ ${escapeHTML(t)}</li>`).join('')
     +(Number(DATA.config.year)!==y?`<li class="ko">✗ El Flash es de ${y} y la app trabaja con ${DATA.config.year}.</li>`:'');
   const warn=[];
+  if(FLASH_ST.newY)warn.push('Primer Flash de '+y+': al guardar, la app cierra '+(y-1)+' y abre '+y+'. '+(y-1)+' queda archivado y se puede consultar con el selector de año.'+(HOT&&!(HOT.ref.budget26&&HOT.ref.budget26.rooms.some(x=>x>0))?' No hay Budget '+y+' cargado.':''));
   if(gap.length)warn.push('F&B: faltan '+gap.length+' día(s) por cargar ('+gap.join(', ')+'). Su importe se reparte a partes iguales entre ellos y el día '+d+' guarda solo su columna «Hoy».');
   if(later.length)warn.push('Ya hay datos cargados después del '+d+' de '+months[m-1].toLowerCase()+' ('+later.join(', ')+'). Esta carga no los toca.');
   if(FLASH_ST.autoDay&&mode==='day')warn.push('He elegido «Solo el día» porque con el acumulado algún venue saldría negativo: lo ya cargado hasta ayer supera al Flash en ese venue (suele ser un reparto distinto entre venues, p. ej. Room Service y Banquetes). El total del mes puede diferir del Flash en lo que indica «Dif. vs app».');
@@ -1857,7 +1862,7 @@ async function flashCommit(publish){
   const {gap}=flashCompute();
   Object.keys(res).forEach(v=>{row[v]=res[v].save;if(gap.length&&res[v].share){let acc=0;gap.forEach((g,i)=>{const gr=rows.find(r=>Number(r['Día'])===g);if(!gr)return;const val=i===gap.length-1?Math.round((res[v].share*gap.length-acc)*100)/100:Math.round(res[v].share*100)/100;acc+=val;gr[v]=val})}});
   if(gap.length){DATA.flashEst=(DATA.flashEst||[]).filter(x=>x.slice(0,7)!==F.date.y+'-'+String(m).padStart(2,'0')||!gap.includes(+x.slice(8))).concat(gap.map(g=>F.date.y+'-'+String(m).padStart(2,'0')+'-'+String(g).padStart(2,'0')))}
-  const hotOk=hotelCommit();
+  const hotOk=hotelCommit();YR.keep();
   DATA.config.month=m;DATA.config.monthDays=daysInMonth(m,DATA.config.year);
   DATA.flashLoads=(DATA.flashLoads||[]).filter(x=>x.d!==F.date.y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0')).slice(-90);
   DATA.flashLoads.push({d:F.date.y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'),at:new Date().toISOString(),by:PUB.name,total:F.tot.ptd,mode:FLASH_ST.mode});
@@ -1943,9 +1948,11 @@ Object.assign(window,{pdfAutoHandle,flashOpen,flashClose,flashHandleFile,flashMo
 
 // ======================= v47 · Hotel (Rooms + F&B + Otros) =======================
 const HOT=window.__HOT||null,HAS_HOT=!!HOT,HOT_EDIT=HAS_HOT&&IS_EDITOR;
-const HCMP={forecast26:'Forecast 2026 (13 nov)',budget26:'Budget 2026',py25:'2025'};
-if(HOT&&HOT.ref&&HOT.ref.fc26)fcApply();
-const HST={cmp:'forecast26',mode:'month',month:null,dirty:false};
+const HCMP={forecast26:'Forecast',budget26:'Budget',py25:''};
+const hasFc=m=>{const F=HOT&&HOT.ref&&HOT.ref.forecast26;return !!(F&&F.total&&F.total[m-1]>0)}; // ¿hay forecast oficial de ese mes?
+function yrNames(){const Y=HOT?YR.actY(HOT):Number(DATA.config.year),F=HOT&&HOT.ref&&HOT.ref.fc26;HCMP.forecast26='Forecast '+Y+(F&&F.label?' ('+F.label+')':'');HCMP.budget26='Budget '+Y;HCMP.py25=String(Y-1);if(HOT&&HOT.ref&&!HOT.ref.fc26&&Y>2026)HCMP.forecast26+=' (sin cargar)'}
+if(HOT&&HOT.ref&&HOT.ref.fc26)fcApply();yrNames();
+const HST={cmp:HOT&&HOT.ref&&Object.keys(HOT.days||{}).length&&!hasFc(+Object.keys(HOT.days).sort().pop().slice(5,7))?'budget26':'forecast26',mode:'month',month:null,dirty:false};
 const MS3=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 const hn=(v,d=0)=>Number(v||0).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
 const hp=(v,d=1)=>isFinite(v)?hn(v*100,d)+'%':'—';
@@ -1960,8 +1967,9 @@ function hAgg(m,upto=99,fromM=m){
   o.tot=o.rr+o.fb+o.ot;return o;
 }
 function hRef(key,m,fromM=m,frac=1){ // referencia mensual (el último mes puede ir prorrateado)
-  const R=HOT.ref[key],o={av:0,so:0,rr:0,fb:0,tot:0};
-  for(let i=fromM;i<=m;i++){const f=i===m?frac:1;o.av+=(R.avail[i-1]||0)*f;o.so+=(R.sold[i-1]||0)*f;o.rr+=(R.rooms[i-1]||0)*f;o.fb+=(R.fb[i-1]||0)*f;o.tot+=(R.total[i-1]||0)*f}
+  const R=HOT.ref[key],o={av:0,so:0,rr:0,fb:0,tot:0};if(!R)return{av:NaN,so:NaN,rr:NaN,fb:NaN,tot:NaN,ot:NaN};
+  for(let i=fromM;i<=m;i++){const f=i===m?frac:1;if(key==='forecast26'&&!hasFc(i)){o.so=o.rr=o.fb=o.tot=NaN;} // sin forecast oficial no se inventa ni se iguala al Budget
+    o.av+=(R.avail[i-1]||0)*f;o.so+=(R.sold[i-1]||0)*f;o.rr+=(R.rooms[i-1]||0)*f;o.fb+=(R.fb[i-1]||0)*f;o.tot+=(R.total[i-1]||0)*f}
   o.ot=o.tot-o.rr-o.fb;return o;
 }
 function hPtdRef(m){ // comparador exacto "a la fecha" que trae el propio Flash (Forecast / Budget / 2025)
@@ -2018,7 +2026,7 @@ function hNote(P){
   const bits=[];
   bits.push('Datos hasta el '+P.L.d+' de '+months[P.L.m-1].toLowerCase());
   const e=hAgg(P.m,99,P.fromM);if(e.est)bits.push(e.est+' día(s) estimados (hueco entre cargas)');
-  if(e.prov)bits.push('noviembre provisional hasta el cierre de P&L');
+  if(e.prov)bits.push('mes provisional hasta el cierre de P&L');
   if(P.m===P.L.m&&P.L.partial)bits.push(P.exact?'comparador «a la fecha» tomado del propio Revenue Flash':'comparador prorrateado linealmente por días ('+hn(P.frac*100,0)+'%)');
   return `<p class="hnote">${bits.join(' · ')}. Importes netos, sin IVA.</p>`;
 }
@@ -2081,7 +2089,7 @@ function hFcstAcc(P){ // precisión del forecast: cierre real vs forecast del pr
 }
 
 function hCL(P){ // etiqueta corta del comparador: FCT / BUD / 2025 (+ MTD o YTD)
-  const b={forecast26:'FCT',budget26:'BUD',py25:'2025'}[HST.cmp]||'comp.';
+  const b={forecast26:'FCT',budget26:'BUD',py25:HCMP.py25}[HST.cmp]||'comp.';
   return b+(P.ytd?' YTD':(P.m===P.L.m&&P.L.partial?' MTD':''));
 }
 function hBarsV(vals,labels){ // barras en HTML con la cifra de cada día encima (nítidas también en móvil)
@@ -2278,15 +2286,15 @@ function hWxMini(){ // bloque del Resumen hotel: se rellena cuando llega la mete
 }
 // ---- efecto del tiempo en el revenue (€ por habitación vendida frente a la media del propio mes) ----
 function wxVenueSeries(){
-  const V=getVenues(),out={},y=DATA.config.year;V.forEach(v=>{out[v]={}});
-  (DATA.annualDaily||[]).forEach(r=>{const m=Number(r.Mes),d=Number(r['Día']);if(!m||!d)return;const k=y+'-'+wxP(m)+'-'+wxP(d);V.forEach(v=>{const x=parseValue(r[v]);if(x>0)out[v][k]=x})});
+  const V=getVenues(),out={};V.forEach(v=>{out[v]={}});
+  YR.allRows(DATA).forEach(([y,r])=>{const m=Number(r.Mes),d=Number(r['Día']);if(!m||!d)return;const k=y+'-'+wxP(m)+'-'+wxP(d);V.forEach(v=>{const x=parseValue(r[v]);if(x>0)out[v][k]=x})});
   return out;
 }
 function wxEffect(groupOf,groups){
   const V=wxVenueSeries(),res={};
   getVenues().concat(['__fb']).forEach(c=>{
     const ser={};
-    Object.keys(WX.days).forEach(k=>{const x=HOT.days[k];if(!x||!x.so)return;const v=c==='__fb'?x.fb:V[c][k];if(v>0)ser[k]=v/x.so});
+    const AD=YR.allDays(HOT);Object.keys(WX.days).forEach(k=>{const x=AD[k];if(!x||!x.so)return;const v=c==='__fb'?x.fb:V[c][k];if(v>0)ser[k]=v/x.so});
     const mm={};Object.keys(ser).forEach(k=>{const m=k.slice(5,7);(mm[m]=mm[m]||[]).push(ser[k])});
     const mean={};Object.keys(mm).forEach(m=>{mean[m]=mm[m].reduce((s,x)=>s+x,0)/mm[m].length});
     const acc={};groups.forEach(g=>{acc[g]=[]});
@@ -2527,8 +2535,10 @@ const FZST={m:null,view:'week'};let FZ_BK=null;
 const fzYear=()=>+hlast().slice(0,4);
 function fzAct(){const A={},y=fzYear();hkeys().forEach(k=>{const m=+k.slice(5,7),x=HOT.days[k],a=A[m]=A[m]||{so:0,av:0,rr:0,fb:0,ot:0,n:0};a.so+=x.so;a.av+=x.av;a.rr+=x.rr;a.fb+=x.fb;a.ot+=x.ot;a.n++});Object.keys(A).forEach(m=>{A[m].full=A[m].n>=hdim(y,+m)});return A}
 function fzVen(){ // F&B real por venue y mes (2026)
-  const V={},y=DATA.config.year;getVenues().forEach(v=>{V[v]={}});
-  (DATA.annualDaily||[]).forEach(r=>{const m=Number(r.Mes),d=Number(r['Día']);if(!m||!d)return;getVenues().forEach(v=>{const x=parseValue(r[v]);if(x>0){V[v][m]=V[v][m]||{t:0,n:0};V[v][m].t+=x;V[v][m].n++}})});return V}
+  return fzVenOf(DATA.annualDaily)}
+function fzVenOf(rows){const V={};getVenues().forEach(v=>{V[v]={}});
+  (rows||[]).forEach(r=>{const m=Number(r.Mes),d=Number(r['Día']);if(!m||!d)return;getVenues().forEach(v=>{const x=parseValue(r[v]);if(x){V[v][m]=V[v][m]||{t:0,n:0};V[v][m].t+=x;if(x>0)V[v][m].n++}})});return V} // los abonos (importes negativos) restan: así la suma de venues = Revenue Flash
+function fzPrev(){const y=fzYear()-1,a=HOT.y&&HOT.y[y],d=DATA.years&&DATA.years[y];if(!a||!a.days)return null;const A={};Object.keys(a.days).forEach(k=>{const m=+k.slice(5,7),x=a.days[k],o=A[m]=A[m]||{so:0,av:0,rr:0,fb:0,ot:0,n:0};o.so+=x.so;o.av+=x.av;o.rr+=x.rr;o.fb+=x.fb;o.ot+=x.ot;o.n++});Object.keys(A).forEach(m=>{A[m].full=A[m].n>=hdim(y,+m)});return{A,V:d?fzVenOf(d.annualDaily):null,y}}
 function fzLY(Y,M,A,P){
   if(Y===fzYear()){if(P&&P.sold&&P.sold[M-1]>0)return{rn:P.sold[M-1],rv:P.rooms[M-1],fb:P.fb[M-1],av:P.avail?P.avail[M-1]:0};return null}
   const a=A[M];return a&&a.full?{rn:a.so,rv:a.rr,fb:a.fb,av:a.av}:null}
@@ -2541,9 +2551,9 @@ function fzSeason(ser,M,strict){if(ser[M]>0)return ser[M];let a=null,b=null;for(
 // ---- backtest: qué habría pasado con cada estimador en los meses ya cerrados ----
 function fzBack(){
   if(FZ_BK)return FZ_BK;
-  const A=fzAct(),P=HOT.ref&&HOT.ref.py25,B=HOT.ref&&HOT.ref.budget26,FA=HOT.fa&&HOT.fa.m,out={};
+  const out={},sets=[[fzAct(),HOT.ref&&HOT.ref.py25,HOT.ref&&HOT.ref.budget26,HOT.fa&&HOT.fa.m]],pv=fzPrev(),ya=pv&&HOT.y[pv.y];if(ya&&ya.ref)sets.push([pv.A,ya.ref.py25,ya.ref.budget26,ya.fa&&ya.fa.m]);
   const add=(k,h,e)=>{if(!isFinite(e))return;const o=out[k+'|'+h]=out[k+'|'+h]||{n:0,s:0,b:0};o.n++;o.s+=Math.abs(e);o.b+=e};
-  const full=Object.keys(A).map(Number).filter(m=>A[m].full);
+  sets.forEach(([A,P,B,FA])=>{const full=Object.keys(A).map(Number).filter(m=>A[m].full);
   full.forEach(m=>{
     const a=A[m];
     for(let h=1;h<=3;h++){
@@ -2553,7 +2563,7 @@ function fzBack(){
       if(B&&B.sold&&B.sold[m-1]>0){add('rn|b',h,(B.sold[m-1]-a.so)/a.so);add('rv|b',h,(B.rooms[m-1]-a.rr)/a.rr);if(a.fb>0&&B.fb[m-1]>0)add('fbh|b',h,(B.fb[m-1]-a.fb)/a.fb)}
     }
     const f=FA&&FA[m];if(f){[0,1].forEach(h=>{if(f.occ!=null&&a.av)add('rn|u',h,(f.occ*a.av-a.so)/a.so);if(f.rr)add('rv|u',h,(f.rr-a.rr)/a.rr);if(f.fb&&a.fb>0)add('fbh|u',h,(f.fb-a.fb)/a.fb)})}
-  });
+  })});
   return(FZ_BK=out);
 }
 function fzMape(metric,est,h){
@@ -2585,6 +2595,7 @@ function fzMonth(Y,M,h,ctx){
   if(S&&S.budRn>0)rnv.b=S.budRn;if(S&&S.budRv>0)rvv.b=S.budRv;
   if(ty&&P&&P.sold&&HOT.ref.budget26){const B=HOT.ref.budget26;if(!rnv.b&&B.sold[M-1]>0)rnv.b=B.sold[M-1];if(!rvv.b&&B.rooms[M-1]>0)rvv.b=B.rooms[M-1]}
   if(ty&&HOT.ref.forecast26){const F=HOT.ref.forecast26;if(F.sold[M-1]>0)rnv.u=F.sold[M-1];if(F.rooms[M-1]>0)rvv.u=F.rooms[M-1]}
+  if(!ty){const fo=YR.fcOf(HOT,Y),f=fo&&fo.months&&fo.months[M]&&fo.months[M].f;if(f){if(f.sold>0)rnv.u=f.sold;if(f.rev>0)rvv.u=f.rev}}
   b27Inject(Y,M,rnv,rvv);
   const rn=fzBlend('rn',rnv,h,conf,flRn),rv=fzBlend('rv',rvv,h,conf,flRv);if(!rn)return null;
   const RN=rn.val,RV=rv?rv.val:null;
@@ -2602,11 +2613,12 @@ function fzMonth(Y,M,h,ctx){
   let banqCut=0,evUp=0;
   getVenues().forEach(v=>{
     const isBq=/banquet/i.test(v);
-    const pr={},closed={};Object.keys(A).forEach(m=>{const a=A[m],x=V[v][m];if(!a||!a.full||!(a.so>0))return;if(!x||x.n<hdim(fzYear(),+m)*0.4)closed[m]=1;else pr[m]=x.t/a.so});
+    const pr={},closed={},PV=ctx.PV;if(PV&&PV.V)Object.keys(PV.A).forEach(m=>{const a=PV.A[m],x=(PV.V[v]||{})[m];if(!a.full||!(a.so>0))return;if(!x||!(x.t/a.so>.3))closed[m]=1;else pr[m]=x.t/a.so}); // año anterior
+    Object.keys(A).forEach(m=>{const a=A[m],x=V[v][m];if(!a||!a.full||!(a.so>0))return;if(!x||!(x.t/a.so>.3)){closed[m]=1;delete pr[m]}else{pr[m]=x.t/a.so;delete closed[m]}}); // cerrado = sin ingresos en el mes (hay meses cargados como un solo total)
     const sea=closed[M]?null:fzSeason(pr,M,true),vv={},done=cur0?((V[v][M]||{t:0}).t):0;if(sea)vv.r=done+Math.max(0,RN-mt.so)*sea;
     const mo=M<=12&&DATA.config.year===Y?monthObjectives(M)[v]||{}:{},scs=Object.keys(mo).filter(k=>/^Forecast/i.test(k)).sort((a,b)=>(parseFloat(a.replace(/\D+/,''))||0)-(parseFloat(b.replace(/\D+/,''))||0)),last=scs[scs.length-1];
     if(last&&+mo[last]>0)vv.f=+mo[last];if(+mo.Original>0)vv.b=+mo.Original;
-    b27VenV(Y,M,v,vv);fcVenV(Y,M,v,vv);const EV=isBq&&ty?evBq(Y,M,cur0?L.d:0,ctx):null;if(EV&&EV.exp>0)vv.g=done+EV.exp;const b=fzBlend('ven',vv,h,1,done);
+    b27VenV(Y,M,v,vv);fcVenV(Y,M,v,vv);const EV=isBq?evBq(Y,M,cur0?L.d:0,ctx):null;if(EV&&EV.exp>0)vv.g=done+EV.exp;const b=fzBlend('ven',vv,h,1,done);
     if(b&&isBq&&PU&&hasPUm){const before=b.val;if(gRem<=0)b.val=done;else{const sh=nRem>0?gRem/nRem:0,typ=gAllTyp(PU,ctx);if(typ>0&&sh<typ)b.val=done+(b.val-done)*(sh/typ)}b.cut=before-b.val;banqCut+=b.cut}
     if(b&&EV){b.ev=EV;const lo=done+EV.firm;if(b.val<lo){b.evUp=lo-b.val;evUp+=b.evUp;b.val=lo}}
     if(b)ven[v]=b;
@@ -2618,7 +2630,7 @@ function fzMonth(Y,M,h,ctx){
 function gAllTyp(PU,ctx){if(ctx._gt!=null)return ctx._gt;let g=0,r=0;Object.keys(PU.d).forEach(k=>{g+=PU.d[k][PU_I.rnG]||0;r+=PU.d[k][PU_I.rn]||0});return ctx._gt=r>0?g/r:0}
 function fzRun(){
   FZ_BK=null;
-  const A=fzAct(),P=HOT.ref&&HOT.ref.py25,V=fzVen(),L=hLastInfo(),yoy=fzYoy(A,P,L.partial?L.m-1:L.m),ctx={A,P,V,yoy,L};
+  const A=fzAct(),P=HOT.ref&&HOT.ref.py25,V=fzVen(),L=hLastInfo(),yoy=fzYoy(A,P,L.partial?L.m-1:L.m),ctx={A,P,V,yoy,L,PV:fzPrev()};
   const out=[];
   for(let h=0;h<=3;h++){const t=new Date(L.y,L.m-1+h,1),Y=t.getFullYear(),M=t.getMonth()+1;const r=fzMonth(Y,M,h,ctx);if(r){if(window.FZ3)try{window.FZ3.month(r,ctx)}catch(e){console.warn('fz3',e)}fzMan(r);out.push(r)}}
   return{res:out,A,P,V,yoy,L};
@@ -2830,7 +2842,7 @@ function fzCardsExtra(run){
 Object.assign(window,{fzManAdd,fzManDel});
 // ======================= v54 · Budget 2027 (P&L mensual de IHG) =======================
 const B27_MC=Array.from({length:12},(_,i)=>18+13*i);
-const B27_SH=[['rooms',/^Rooms Totals/],['fb',/^F&B Department Totals/],['cb',/^C&B Totals/],['jara',/^Restaurant1/],['azul',/^Bar1/],['pool',/^Bar2/],['esc',/^Bar3/],['raq',/^Bar4/],['rs',/^Room Service/]];
+const B27_SH=[['tot',/^QRLKM/],['rooms',/^Rooms Totals/],['fb',/^F&B Department Totals/],['cb',/^C&B Totals/],['jara',/^Restaurant1/],['azul',/^Bar1/],['pool',/^Bar2/],['esc',/^Bar3/],['raq',/^Bar4/],['rs',/^Room Service/]];
 let B27_ST=null;
 async function b27Read(file,colOk,list){
   const z=await puZip(await file.arrayBuffer());
@@ -2865,6 +2877,7 @@ function b27Parse(sh){
   put('av',find(sh.rooms,'Rooms Available'));put('sold',find(sh.rooms,'Rooms Sold'));put('rev',find(sh.rooms,'Total Revenue','C00200'));
   put('tr',find(sh.rooms,'Total Transient Segments'));put('gr',find(sh.rooms,'Total Group Segments'));
   ['fb','cb','jara','azul','pool','esc','raq','rs'].forEach(k=>{if(sh[k])put(k,find(sh[k],'Total Revenue','C00200'))});
+  if(sh.tot)put('tot',find(sh.tot,'Total Operating Revenue'));
   if(!R.b.sold||!R.b.rev)throw new Error('Faltan filas de habitaciones vendidas o revenue en el Budget.');
   const sum=a=>a?a.reduce((s,x)=>s+x,0):0;
   R.chk={sold:sum(R.b.sold),av:sum(R.b.av),rev:sum(R.b.rev),fb:sum(R.b.fb),cb:sum(R.b.cb),venues:['jara','azul','pool','esc','raq','rs'].filter(k=>R.b[k]).length};
@@ -2888,7 +2901,7 @@ async function b27Handle(file){
   }catch(e){console.error(e);body.innerHTML=`<div class="ferr">${escapeHTML(e.message||String(e))}</div><div class="fbtns"><button class="fb" onclick="b27Open()">Reintentar</button></div>`}
 }
 async function b27Commit(publish){
-  if(!B27_ST)return;HOT.ref=HOT.ref||{};HOT.ref.b27=B27_ST;B27_ST=null;
+  if(!B27_ST)return;HOT.ref=HOT.ref||{};HOT.ref.b27=B27_ST;B27_ST=null;if(HOT.ref.b27.year===YR.actY(HOT)&&YR.actY(HOT)>2026){HOT.ref.budget26=YR.budSlot(HOT,HOT.ref.b27.year)||HOT.ref.budget26;getVenues().forEach(v=>{const k=b27Ven(v),b=k&&HOT.ref.b27.b[k];if(b)for(let m=1;m<=12;m++){const o=monthObjectives(m);(o[v]=o[v]||{DiasApertura:daysInMonth(m)}).Original=b[m-1]||0}});saveState()}
   HOT.loads=(HOT.loads||[]).slice(-60);HOT.loads.push({at:new Date().toISOString(),what:'Budget '+HOT.ref.b27.year+' ('+HOT.ref.b27.src+')',by:PUB.name});
   HST.dirty=true;await hotDraftSave();flashClose();hRender();
   if(publish){const ok=await hotelPublish();if(ok&&ghConfigured())toast('Budget publicado ✓',6000)}else toast('Budget guardado en este dispositivo.');
@@ -2911,11 +2924,12 @@ const fcCols=c=>c>=5&&c<=260;
 async function fcIsFc(file){try{if(!/\.xlsx$/i.test(file.name))return false;const g=(await b27Read(file,fcCols,[['rooms',/^Rooms Totals/]])).rooms||{};const h10=g[10]||{},h11=g[11]||{};if(Object.values(h10).some(v=>/^Total Period/i.test(String(v))))return true;return Object.keys(h10).some(c=>FC_MN[String(h10[c]).trim().toLowerCase()]&&/^Forecast/i.test(String(h11[c]||'')))}catch(e){return false}}
 function fcParse(sh,name){
   if(!sh.rooms)throw new Error('No encuentro la hoja «Rooms Totals». ¿Es el P&L mensual con Forecast?');
-  const R={annual:false},h=sh.rooms[10]||{},t11=sh.rooms[11]||{},grp=[];let tp=0;
+  const R={annual:false},h=sh.rooms[10]||{},t11=sh.rooms[11]||{},grp=[];let tp=0;const fnY=/(?:^|[^0-9])\d{1,2}[A-Za-z]{3}(20\d\d)/.exec(name||''),hY=Object.values(t11).map(v=>/(?:Budget|Forecast)\D*(20\d\d)/i.exec(String(v))).filter(Boolean).map(m=>+m[1]);
+  R.year=hY.length?Math.max.apply(null,hY):fnY?+fnY[1]:YR.actY(HOT); // año del forecast: el de sus cabeceras; si no lo dicen, el del nombre del archivo
   Object.keys(h).map(Number).sort((a,b)=>a-b).forEach(c=>{const t=String(h[c]).trim().toLowerCase();if(FC_MN[t])grp.push({m:FC_MN[t],c});else if(/^total period/.test(t))tp=c});
   if(!grp.length)throw new Error('No encuentro columnas de mes (November, December…) en la cabecera.');
   // P&L anual (12 meses): los meses ya cerrados salen como Actual en la columna Forecast; solo se usa desde el último mes cerrado según la fecha del nombre del archivo (12Dec2026 → nov+dic), como el formato anterior. Sin fecha en el nombre: nov+dic.
-  if(grp.length>=6){const dn=/(?:^|[^0-9])\d{1,2}([A-Za-z]{3})\d{4}/.exec(name||''),mm=dn&&Object.keys(FC_MN).find(k=>k.slice(0,3)===dn[1].toLowerCase()),em=mm?FC_MN[mm]:12,i0=Math.max(1,em-1);for(let i=grp.length-1;i>=0;i--)if(grp[i].m<i0)grp.splice(i,1);R.annual=true}
+  if(grp.length>=6){const dn=/(?:^|[^0-9])\d{1,2}([A-Za-z]{3})\d{4}/.exec(name||''),mm=dn&&Object.keys(FC_MN).find(k=>k.slice(0,3)===dn[1].toLowerCase()),em=fnY&&+fnY[1]>R.year?12:mm?FC_MN[mm]:R.year>2026?1:12,i0=Math.max(1,em-1);for(let i=grp.length-1;i>=0;i--)if(grp[i].m<i0)grp.splice(i,1);R.annual=true}
   const find=(g,label,pre)=>{if(!g)return null;for(const r of Object.keys(g).map(Number).sort((a,b)=>a-b)){const row=g[r];if(row[2]===label&&(!pre||String(row[3]||'').startsWith(pre)))return row}return null};
   R.months={};R.chk={};const sc=[['f',0],['p',3],['b',6],['a',9]],num=v=>typeof v==='number'?Math.round(v*100)/100:0;
   grp.forEach(({m,c})=>{
@@ -2946,20 +2960,20 @@ async function fcHandle(file){
     body.innerHTML=`<ul class="fchk">${li}${tpk===false?'<li class="ko">✗ La suma de meses no cuadra con «Total Period».</li>':tpk===true?'<li class="ok">✓ Suma de meses = Total Period</li>':''}
     ${bad.length?'<li class="ko">✗ F&amp;B ≠ suma de venues en '+bad.map(x=>MN[x.m]).join(', ')+'</li>':'<li class="ok">✓ F&amp;B del hotel = suma de venues (Jara, Azul, Pool, Escondido, Racquet, Room Service, banquetes)</li>'}
     ${HOT.ref&&HOT.ref.fc26?'<li class="ko">Sustituye al forecast guardado ('+escapeHTML(HOT.ref.fc26.src)+')</li>':''}</ul>
-    <p class="fp">Se lee solo el grupo de cada mes (no «Total Period»). Este forecast pasa a ser el único en toda la app.</p>
+    <p class="fp">Forecast de <b>${R.year}</b>. Se lee solo el grupo de cada mes (no «Total Period»). Este forecast pasa a ser el único en toda la app.</p>
     <div class="fbtns"><button class="fb" onclick="flashClose()">Cancelar</button><button class="fb" onclick="fcCommit(false)">Guardar</button><button class="fb primary" onclick="fcCommit(true)">${ghConfigured()?'Guardar y publicar para todos':'Guardar y descargar para publicar'}</button></div>`;
   }catch(e){console.error(e);body.innerHTML=`<div class="ferr">${escapeHTML(e.message||String(e))}</div><div class="fbtns"><button class="fb" onclick="dataOpen()">Reintentar</button></div>`}
 }
 function fcApply(){const F=HOT.ref&&HOT.ref.fc26,T=HOT.ref&&HOT.ref.forecast26;if(!F)return;
-  if(F.label)HCMP.forecast26='Forecast 2026 ('+F.label+')';
+  if((F.year||2026)!==YR.actY(HOT))return;yrNames();
   if(T)Object.keys(F.months).forEach(m=>{const f=F.months[m].f,i=m-1;T.avail[i]=f.av;T.sold[i]=f.sold;T.rooms[i]=f.rev;T.fb[i]=f.fb||0;T.total[i]=f.tot});}
 async function fcCommit(publish){
-  if(!FC_ST)return;HOT.ref=HOT.ref||{};HOT.ref.fc26=FC_ST;FC_ST=null;fcApply();
-  HOT.loads=(HOT.loads||[]).slice(-60);HOT.loads.push({at:new Date().toISOString(),what:'Forecast ('+HOT.ref.fc26.src+')',by:PUB.name});
+  if(!FC_ST)return;HOT.ref=HOT.ref||{};const fcN=FC_ST;FC_ST=null;{const fy=fcN.year||2026,ay=YR.actY(HOT);if(fy===ay){const o=HOT.ref.fc26;if(o&&(o.year||2026)===fy&&fy>2026)fcN.months=Object.assign({},o.months,fcN.months);fcN.months_list=Object.keys(fcN.months).map(Number).sort((a,b)=>a-b);HOT.ref.fc26=fcN;fcApply()}else if(fy>ay)(HOT.ref.fcN=HOT.ref.fcN||{})[fy]=fcN;else{toast('Ese forecast es de '+fy+', un año ya cerrado: no se guarda.',8000);return}}
+  HOT.loads=(HOT.loads||[]).slice(-60);HOT.loads.push({at:new Date().toISOString(),what:'Forecast '+(fcN.year||'')+' ('+fcN.src+')',by:PUB.name});
   HST.dirty=true;await hotDraftSave();flashClose();hRender();
   if(publish){const ok=await hotelPublish();if(ok&&ghConfigured())toast('Forecast publicado ✓',6000)}else toast('Forecast guardado en este dispositivo.');
 }
-function fcVenV(Y,M,v,vv){const F=HOT.ref&&HOT.ref.fc26,k=b27Ven(v);if(!F||!k||Y!==2026||!F.months[M])return;let x=F.months[M].f[k];if(x==null&&F.months[M].f.fb>0)x=0;if(x!=null&&(x>0||F.months[M].f.fb>0))vv.f=x}
+function fcVenV(Y,M,v,vv){const F=YR.fcOf(HOT,Y),k=b27Ven(v);if(!F||!k||!F.months||!F.months[M])return;let x=F.months[M].f[k];if(x==null&&F.months[M].f.fb>0)x=0;if(x!=null&&(x>0||F.months[M].f.fb>0))vv.f=x}
 Object.assign(window,{fcHandle,fcCommit});
 // ======================= v56 · Group Pace y calendario de eventos =======================
 // Group Pace: grupos del año por mes (RN, rooms, banqueting, meeting rental, neto de IVA). Events Calendar: eventos con estado y pax, sin importes.
@@ -2971,7 +2985,7 @@ const EV_STOP=new Set(['marbella','salud','group','grupo','navidad','cena','dinn
 const gxWords=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>=4&&!/^\d/.test(w)&&!EV_STOP.has(w));
 function evMatch(acc,line){const a=gxWords(acc);if(!a.length)return false;const b=gxWords(line);return a.some(w=>b.some(x=>x===w||(w.length>=6&&x.length>=6&&w.slice(0,5)===x.slice(0,5))))}
 function evW(cls){const c=String(cls||'').toLowerCase();
-  if(/breakfast|desayuno/.test(c))return .5;if(/break|coffee/.test(c))return .25;if(/dinner|cena/.test(c)&&!/cocktail/.test(c))return 1.4;if(/lunch|almuerzo/.test(c))return 1;
+  if(/breakfast|desayuno/.test(c))return .5;if(/break|coffee/.test(c))return .25;if(/dinner|cena/.test(c)&&!/cocktail/.test(c))return 1.4;if(/lunch|almuerzo|brunch/.test(c))return 1;
   if(/cocktail|cóctel|open bar|welcome/.test(c))return .7;return 0}
 async function gxRead(file,maxCol){
   const z=await puZip(await file.arrayBuffer());
@@ -3035,11 +3049,14 @@ function evProb(){ // probabilidad de que Tentative/Prospect acabe en Definite: 
   const f=c=>{const [w,n]=o[c];return{p:(w+EV_PRIOR[c]*5)/(n+5),n}},t=f('T'),p=f('P');return{D:{p:1,n:0},T:t,P:p};
 }
 let EV_CAL=null;
+function evUnitDef(){const u=HOT.ref&&HOT.ref.evU;if(u&&u.unit>0)return{unit:u.unit,n:u.n,kept:u.at};
+  // sin cruces guardados: €/pax de los grupos del último año con fecha de comida o cena y pax en su nombre
+  const rs=[];Object.keys((HOT.y)||{}).map(y=>HOT.y[y].ref&&HOT.y[y].ref.gp).concat([HOT.ref&&HOT.ref.gp]).forEach(G=>{if(G&&G.m)Object.keys(G.m).forEach(m=>G.m[m].rows.forEach(l=>{const p=/(\d{2,4})\s*pax/i.exec(l[0]);if(p&&+p[1]>=20&&l[3]>1000)rs.push(l[3]/(+p[1]*1.4))}))});rs.sort((a,b)=>a-b);return rs.length>=3?{unit:rs[Math.floor(rs.length/2)],n:rs.length,pax:1}:{unit:40,n:0,def:true}}
 function evUnit(){ // €/pax-ponderado calibrado cruzando los eventos con las líneas de banqueting de Group Pace
   const E=HOT.ref&&HOT.ref.ev,G=HOT.ref&&HOT.ref.gp;if(E&&E.unitMan>0)return{unit:E.unitMan,n:0,man:true};
-  if(!E||!G)return{unit:40,n:0,def:true};const key=E.upd+'|'+G.upd;if(EV_CAL&&EV_CAL.key===key)return EV_CAL.v;
+  if(!E||!G)return evUnitDef();const key=E.upd+'|'+G.upd;if(EV_CAL&&EV_CAL.key===key)return EV_CAL.v;
   const rs=[];Object.keys(G.m).forEach(m=>{const mk=G.year+'-'+wxP(m);G.m[m].rows.forEach(l=>{if(!(l[3]>0))return;const ev=E.rows.filter(r=>r[2].slice(0,7)===mk&&evMatch(r[0],l[0]));const u=ev.reduce((s,r)=>s+r[4]*evW(r[1]),0);if(u>0)rs.push(l[3]/u)})});
-  rs.sort((a,b)=>a-b);const v=rs.length>=2?{unit:rs[Math.floor(rs.length/2)],n:rs.length}:{unit:40,n:rs.length,def:true};EV_CAL={key,v};return v;
+  rs.sort((a,b)=>a-b);const v=rs.length>=2?{unit:rs[Math.floor(rs.length/2)],n:rs.length}:evUnitDef();if(rs.length>=2&&HOT.ref)HOT.ref.evU={unit:v.unit,n:v.n,at:wxToday()};EV_CAL={key,v};return v;
 }
 function gpK(ctx){ // lo realmente facturado en banquetes / lo que decía Group Pace, en meses cerrados
   if(ctx._k)return ctx._k;const G=HOT.ref&&HOT.ref.gp,V=ctx.V,L=ctx.L,bv=Object.keys(V).find(v=>/banquet/i.test(v));let k={k:1,n:0,rows:[]};
@@ -3089,7 +3106,7 @@ function xmParse(sh){
 // Group Pace = banqueting + meeting rental (el room rental se factura en Banquetes). En el mes en curso lo firmado cuenta aunque no case con el calendario:
 // lo que queda = grupos con fecha futura + (grupos pasados o sin fecha − lo ya facturado). Sin factor de calibración (solo en meses futuros).
 function evBq(Y,M,fromDay,ctx){
-  const R=HOT.ref||{},G=R.gp&&R.gp.year===Y?R.gp:null,E=R.ev,key=Y+'-'+wxP(M),XR=((R.xm||{}).rows||[]).filter(r=>r.k.slice(0,7)===key);if(!G&&!E&&!XR.length)return null;
+  const R=HOT.ref||{},G=YR.gpOf(HOT,Y),E=R.ev,key=Y+'-'+wxP(M),XR=((R.xm||{}).rows||[]).filter(r=>r.k.slice(0,7)===key);if(!G&&!E&&!XR.length)return null;
   const xDet=new Set(XR.map(r=>+r.k.slice(8))),gm=G&&G.m[M],K=gpK(ctx),k=fromDay>0?1:K.k,U=evUnit(),P=evProb();
   const lines=gm?gm.rows:[],xAll=new Set(xDet);lines.forEach(l=>{const d=gpDays(l[0],M);if(d&&d[2])xAll.add(d[0])}); // un evento de Navidad ya contado no se suma otra vez desde el calendario
   const evs=E?E.rows.filter(r=>r[2].slice(0,7)===key&&!(xAll.has(+r[2].slice(8))&&M===12&&xmDay(r[0]+' '+r[1])===+r[2].slice(8))):[],mt=lines.map(l=>evs.filter(r=>evMatch(r[0],l[0]))),used=new Set();mt.forEach(a=>a.forEach(r=>used.add(r)));
@@ -3137,7 +3154,7 @@ async function gpHandle(files){
 }
 async function gpCommit(publish){
   const S=GP_ST;if(!S)return;HOT.ref=HOT.ref||{};const upd=new Date().toISOString(),what=[];
-  if(S.gp){S.gp.upd=upd;HOT.ref.gp=S.gp;what.push('Group Pace '+S.gp.year)}
+  if(S.gp){S.gp.upd=upd;if(!S.gp.year||S.gp.year===YR.actY(HOT))HOT.ref.gp=S.gp;else if(S.gp.year>YR.actY(HOT))(HOT.ref.gpN=HOT.ref.gpN||{})[S.gp.year]=S.gp;else if(HOT.y&&HOT.y[S.gp.year])HOT.y[S.gp.year].ref.gp=S.gp;what.push('Group Pace '+S.gp.year)}
   if(S.ev){const old=HOT.ref.ev;S.ev.upd=upd;if(old&&old.unitMan)S.ev.unitMan=old.unitMan;HOT.ref.ev=S.ev;HOT.ref.evh=(HOT.ref.evh||[]).slice(-7);const k={};S.ev.rows.forEach(r=>{k[evKeyOf(r)]=r[5]});HOT.ref.evh.push({at:upd,asof:wxToday(),k});what.push('Eventos '+S.ev.chk.n)}
   if(S.xm){const ox=((HOT.ref.xm||{}).rows)||[];S.xm.rows.forEach(r=>{const o=ox.find(q=>q.k===r.k&&q.n===r.n);if(o){if(o.pf!=null)r.pf=o.pf;if(o.pp>0)r.pp=o.pp}});S.xm.load=upd;S.xm.upd=upd;HOT.ref.xm=S.xm;what.push('Reservas Navidad '+S.xm.rows.length)}
   EV_CAL=null;FZ_BK=null;GP_ST=null;HOT.loads=(HOT.loads||[]).slice(-60);HOT.loads.push({at:upd,what:what.join(' + '),by:PUB.name});
@@ -3156,7 +3173,7 @@ function gpCards(run){
   const t2=K.rows.length?`<div class="fscroll"><table class="ftab htab"><thead><tr><th>Mes cerrado</th><th>Group Pace banqueting € (neto)</th><th>Banquetes facturados en la app €</th><th>Real / Group Pace</th></tr></thead><tbody>${cr}</tbody></table></div>`:'';
   const notes=[];
   if(K.n)notes.push(`Factor real/Group Pace en ${K.n} meses cerrados: mediana ${hn(K.med,2)} → se aplica <b>${hn(K.k,2)}</b> a lo firmado y a los eventos.`);else notes.push('Aún no hay meses cerrados comparables entre Group Pace y banquetes facturados; se usa factor 1,00.');
-  if(E)notes.push(`Valor de un evento fuera de Group Pace: <b>${hn(U.unit,0)} € por pax ponderado</b> (almuerzo=1, cena=1,4, desayuno=0,5, cóctel/open bar=0,7, coffee=0,25)${U.man?' — fijado por ti':U.def?' — valor por defecto, sin suficientes cruces para calibrar':' — calibrado con '+U.n+' grupos que están en ambos archivos'}.`);
+  if(E)notes.push(`Valor de un evento fuera de Group Pace: <b>${hn(U.unit,0)} € por pax ponderado</b> (almuerzo=1, cena=1,4, desayuno=0,5, cóctel/open bar=0,7, coffee=0,25)${U.man?' — fijado por ti':U.kept?' — última calibración, del '+U.kept:U.pax?' — mediana de '+U.n+' grupos de Group Pace con pax en el nombre':U.def?' — valor por defecto, sin suficientes cruces para calibrar':' — calibrado con '+U.n+' grupos que están en ambos archivos'}.`);
   if(E)notes.push(`Probabilidad de cierre: Definite 100 %, Tentative <b>${hn(P.T.p*100,0)}%</b>, Prospect <b>${hn(P.P.p*100,0)}%</b>${P.T.n+P.P.n?' (aprendida de '+(P.T.n+P.P.n)+' eventos seguidos entre cargas)':' (valores iniciales; se afinan con cada carga semanal)'}.`);
   if(E){const f=run.res.filter(r=>{const e=evBq(r.Y,r.M,r.h===0?run.L.d:0,ctx);return e&&e.nv>0});f.forEach(r=>{const e=evBq(r.Y,r.M,r.h===0?run.L.d:0,ctx);notes.push(`${months[r.M-1]}: ${e.nv} evento(s) de comida o bebida sin pax en el calendario, sin valorar.`)})}
   const man=E&&HOT_EDIT?`<div style="display:flex;gap:.5rem;align-items:end;margin:.6rem 0"><label>Fijar € por pax ponderado<input id="evUnit" type="text" inputmode="decimal" placeholder="${hn(U.unit,0)}" style="width:6rem"></label><button class="fb" onclick="evUnitSet()">Aplicar</button><small>0 o vacío = volver a la calibración automática</small></div>`:'';
@@ -3175,7 +3192,7 @@ async function dataKind(f){
 const DATA_KN={pdf:'PDF (Revenue Flash u ocupación Opera)',pu:'PickUp de Revenue',budget:'Budget P&L',gp:'Group Pace',ev:'Calendario de eventos',grc:'GRC de Opera (grupos de habitaciones)',rf:'Rooms Flash (PDF)',rs:'Reservation Summary (PDF)',star:'Monthly STAR (Excel)',wk:'Weekly Revenue Report (Excel)'};
 function dataOpen(){
   if(!IS_EDITOR){toast('Tu usuario no puede cargar datos.');return}
-  document.body.classList.remove('navopen');const m=flashModalEl();m.classList.add('show');FLASH_ST=null;$f('flashTitle').textContent='Cargar datos';
+  document.body.classList.remove('navopen');const m=flashModalEl();m.classList.add('show');FLASH_ST=null;yrUndo();$f('flashTitle').textContent='Cargar datos';
   $f('flashBody').innerHTML=`<p class="fp">Elige el archivo y la app lo reconoce sola: <b>Revenue Flash</b>, <b>Rooms Flash</b>, <b>Reservation Summary</b> y <b>ocupación Opera</b> (PDF), <b>Monthly STAR</b>, <b>Weekly Revenue Report</b>, <b>PickUp</b>, <b>Budget</b>, <b>Group Pace</b> y <b>calendario de eventos</b> (Excel). Se leen en este dispositivo; no se envían a ningún servidor.</p>
   <label class="fpick"><input type="file" multiple accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onchange="dataHandle(Array.from(this.files))"><span>Elegir archivo(s)</span><small>o arrástralos aquí</small></label>
   <div class="fgh"><a href="#" onclick="flashSettings();return false">${ghConfigured()?'Publicación automática activada · ajustes':'Configurar publicación automática'}</a></div>`;
@@ -3200,7 +3217,7 @@ async function dataHandle(files){
   if(note){const b=$f('flashBody');if(b)b.insertAdjacentHTML('beforeend',note)}
 }
 Object.assign(window,{dataOpen,dataHandle});
-window.__GX={puZip,puCol,puUnesc,flashReadPdf,HOT_EDIT,gxRead,gxSheetNames,$f,flashClose,hotDraftSave,hRender,hotelPublish,ghConfigured,toast,escapeHTML,fmtNum,HOT,HST,PUB,fzRun,bqEv,PU_I,hPeriod,hAgg,hRef,mPtd,hdim,hLastInfo,hn,hp,hCard,hCell,calcState,monthObjectives,scenariosForMonth,getVenues,parseValue,months,IS_OWNER,IS_EDITOR,HAS_HOT,computeValidations,showView};
+window.__GX={puZip,puCol,puUnesc,flashReadPdf,HOT_EDIT,gxRead,gxSheetNames,$f,flashClose,hotDraftSave,hRender,hotelPublish,ghConfigured,toast,escapeHTML,fmtNum,HOT,HST,PUB,PAST,fzRun,bqEv,PU_I,hPeriod,hAgg,hRef,mPtd,hdim,hLastInfo,hn,hp,hCard,hCell,calcState,monthObjectives,scenariosForMonth,getVenues,parseValue,months,IS_OWNER,IS_EDITOR,HAS_HOT,computeValidations,showView};
 function hRender(){const v=document.body.dataset.view;if(v==='hotel')renderHotel();else if(v==='rooms')renderRooms();else if(v==='otb')renderOtb();else if(v==='wx')renderWx();else if(v==='pu')renderPu();else if(v==='fz')renderFz();else if(v==='rsv'){if(window.renderRsv)window.renderRsv()}if(window.__navAfter)window.__navAfter()}
 // ---------------- áreas ----------------
 function setArea(a,go){
@@ -3298,7 +3315,7 @@ function fbWaCardInner(){
   const fcOf=x=>{const dd=Number(x.DiasApertura)||s.monthDays;return isYTD?ytdObjectiveForVenue(x.Outlet,s.compare,s.lastDay):Number(x.ObjetivoComparado||0)/dd*Math.min(s.lastDay,dd)};
   const hasC0=!!s.compare&&s.compare!==s.scenario,fcT0=hasC0?s.outlets.reduce((q,x)=>q+fcOf(x),0):0,hasC=fcT0>0;
   let fcTot=fcT0,fcFull=hasC?(isYTD?0:s.totalCompare):0,cn=/forecast/i.test(s.compare||'')?'FORECAST':String(s.compare||'').toUpperCase(),cnl=/forecast/i.test(s.compare||'')?'Forecast':String(s.compare||''),hSrc=false;
-  if(!hasC&&HAS_HOT&&HOT.ref&&HOT.ref.forecast26&&DATA.config.year===2026){try{const m=Number(DATA.config.month)||1,L=hLastInfo(),fr=s.lastDay/s.monthDays;
+  if(!hasC&&HAS_HOT&&HOT.ref&&HOT.ref.forecast26&&hasFc(Number(DATA.config.month)||1)){try{const m=Number(DATA.config.month)||1,L=hLastInfo(),fr=s.lastDay/s.monthDays;
     fcTot=isYTD?hRef('forecast26',m,1,fr).fb:(L.m===m&&L.d===s.lastDay?mPtd('forecast26',L,m):hRef('forecast26',m,m,fr)).fb;
     fcFull=isYTD?hRef('forecast26',12,1,1).fb:hRef('forecast26',m,m,1).fb;cn='FORECAST';cnl='Forecast';hSrc=true}catch(e){fcTot=0;fcFull=0}}
   const vf=fcTot>0?rev/fcTot-1:null;
@@ -3382,7 +3399,7 @@ async function hotDraftSave(){try{const o=await Crypto44.encryptData(window.__DE
 async function hotDraftLoad(){
   if(!HOT_EDIT)return;
   try{const o=JSON.parse(localStorage.getItem(HDRAFT)||'null');if(!o)return;
-    if(o.updated&&o.updated>=HOT.updated&&o.dirtyAt){const d=await Crypto44.decryptData(window.__DEKH,o);if(JSON.stringify(d)!==JSON.stringify(HOT)){Object.keys(HOT).forEach(k=>delete HOT[k]);Object.assign(HOT,d);HST.dirty=true;toast('Tienes datos del hotel cargados sin publicar. Pulsa «Publicar datos».',8000)}}
+    if(o.updated&&o.updated>=HOT.updated&&o.dirtyAt){const d=await Crypto44.decryptData(window.__DEKH,o);if(JSON.stringify(d)!==JSON.stringify(HOT)){Object.keys(HOT).forEach(k=>delete HOT[k]);Object.assign(HOT,d);YR.fix(DATA,HOT);if(HOT.ref&&HOT.ref.fc26)fcApply();yrNames();HST.dirty=true;toast('Tienes datos del hotel cargados sin publicar. Pulsa «Publicar datos».',8000)}}
     else localStorage.removeItem(HDRAFT)}catch(e){}
 }
 async function hFaImport(fa){ // guarda el archivo de forecasts en los datos cifrados del hotel y publica (solo editor)
@@ -3390,7 +3407,8 @@ async function hFaImport(fa){ // guarda el archivo de forecasts en los datos cif
   HOT.fa=fa;HST.dirty=true;await hotDraftSave();return hotelPublish();
 }
 function hotMerge(T,S){ // combina con lo publicado por otra persona: días y cargas más recientes, sin perder nada
-  if(!S||!S.days||!T||!T.days)return 0;let n=0;
+  if(!S||!S.days||!T||!T.days)return 0;let n=0;YR.fix(null,S);YR.fix(null,T);{const a=YR.actY(S),b=YR.actY(T);if(a>b)YR.rollHot(T,a);else if(b>a)YR.rollHot(S,b)}
+  if(S.y){T.y=T.y||{};Object.keys(S.y).forEach(y=>{if(!T.y[y]){T.y[y]=S.y[y];n++}})}
   const la=(X,k)=>{let t='';(X.loads||[]).forEach(l=>{const w=String(l.what||'');if(/Flash/.test(w)&&w.indexOf(k)>=0&&(l.at||'')>t)t=l.at});return t};
   Object.keys(S.days).forEach(k=>{if(!T.days[k]||la(S,k)>la(T,k)){T.days[k]=S.days[k];n++}});
   const seen=new Set((T.loads||[]).map(l=>(l.at||'')+(l.what||'')));T.loads=(T.loads||[]).concat((S.loads||[]).filter(l=>!seen.has((l.at||'')+(l.what||'')))).sort((a,b)=>(a.at||'')<(b.at||'')?-1:1).slice(-300);
@@ -3969,7 +3987,7 @@ function mobDataHotel(rooms){
       mRow('ADR',ka.adr,kb.adr,ka.adr-kf.adr,needAdr,' (ADR necesario)',{full:kb.adr*1.5,fcl:'vs Forecast (a la fecha)'})];
     tot={n:'Ingresos habitaciones',real:a.rr,sh:B.rr,fc:cv(a.rr,Fc.rr),fcE:a.rr-Fc.rr,need:nd('rr'),full:Bf.rr};
   }
-  return{lab,rem,tot,rows,fcName:'Forecast 2026 (13 nov)',budName:'Budget 2026'};
+  return{lab,rem,tot,rows,fcName:HCMP.forecast26,budName:HCMP.budget26};
 }
 function mobDataFB(){
   const s=calcState(),rem=s.remaining;

@@ -23,24 +23,27 @@ const NAME={u:'Forecast IHG (Excel)',f:'Forecast de Revenue (PickUp)',c:'Curva d
 const X=()=>root.__GX||{},H=()=>root.__HOT||{},D=()=>root.DATA||{};
 let C=null; // caché por cálculo
 const bIdx=L=>{let b=0,bd=1e9;LEADS.forEach((x,i)=>{const d=Math.abs(L-x);if(d<bd){bd=d;b=i}});return b};
+const HD=()=>root.YR?root.YR.allDays(H()):(H().days||{}); // días de todos los años: el motor aprende de todo lo cargado
 const isBq=v=>/banquet|evento|event/i.test(String(v));
 
 /* ---------- datos base ---------- */
-function realDays(){const h=H().days||{};return Object.keys(h).filter(k=>h[k]&&h[k].so>0&&!h[k].est).sort()}
+function realDays(){const h=HD();return Object.keys(h).filter(k=>h[k]&&h[k].so>0&&!h[k].est).sort()}
 function venDaily(){ // ingresos diarios por venue (Entrada / Flash por venue)
-  const out={},Y=(D().config||{}).year,vs=X().getVenues?X().getVenues():[],pv=X().parseValue||(x=>Number(x)||0);
-  (D().annualDaily||[]).forEach(r=>{const m=+r.Mes,d=+r['Día'];if(!m||!d||!Y)return;const k=kk(Y,m,d),o={};let any=0;vs.forEach(v=>{const x=pv(r[v]);o[v]=x>0?x:0;if(x>0)any=1});if(any)out[k]=o});
+  const out={},vs=X().getVenues?X().getVenues():[],pv=X().parseValue||(x=>Number(x)||0),rows=root.YR?root.YR.allRows(D()):(D().annualDaily||[]).map(r=>[(D().config||{}).year,r]);
+  rows.forEach(([Y,r])=>{const m=+r.Mes,d=+r['Día'];if(!m||!d||!Y)return;const k=kk(Y,m,d),o={};let any=0;vs.forEach(v=>{const x=pv(r[v]);o[v]=x||0;if(x>0)any=1});if(any)out[k]=o}); // los abonos restan: suma de venues = Revenue Flash
   return out;
 }
-function cap(){const h=H().days||{},ks=Object.keys(h).sort().slice(-30);return Math.max(1,...ks.map(k=>h[k].av||0))||195}
+function cap(){const h=HD(),ks=Object.keys(h).sort().slice(-30);return Math.max(1,...ks.map(k=>h[k].av||0))||195}
 
 /* ---------- curva de pickup: real final ÷ en libros a cada antelación ---------- */
 function curve(){
-  const h=H().days||{},P=(H().pu||{}).pace||{},rd=new Set(realDays());
+  const h=HD(),P=(H().pu||{}).pace||{},rd=new Set(realDays());
   const acc=LEADS.map(()=>({o:0,a:0,ov:0,av:0,n:0}));
   Object.keys(P).forEach(k=>{if(!rd.has(k))return;const a=h[k];Object.keys(P[k]).forEach(b=>{const i=LEADS.indexOf(+b);if(i<0)return;const r=P[k][b];if(!(r[0]>0))return;const s=acc[i];s.o+=r[0];s.a+=a.so;s.ov+=r[1]||0;s.av+=a.rr||0;s.n++})});
+  // más allá de la antelación medida, el punto de partida se corrige con lo que se ha desviado la última antelación con datos
+  let tr=1,tv=1;acc.forEach((s,i)=>{if(s.n>=5&&LEADS[i]>=21){const w=s.n/(s.n+K);if(s.o>0)tr=1+(s.a/s.o/PRIOR[i]-1)*w;if(s.ov>0)tv=1+(s.av/s.ov/PRIOR[i]-1)*w}});
   let mx=0,mxv=0;const f=acc.map((s,i)=>{const pr=PRIOR[i],ob=s.o>0?s.a/s.o:null,obv=s.ov>0?s.av/s.ov:null;
-    let v=ob!=null?(s.n*ob+K*pr)/(s.n+K):pr,vv=obv!=null?(s.n*obv+K*pr)/(s.n+K):v;
+    let v=ob!=null?(s.n*ob+K*pr)/(s.n+K):pr*(LEADS[i]>=28?tr:1),vv=obv!=null?(s.n*obv+K*pr)/(s.n+K):pr*(LEADS[i]>=28?tv:1);
     v=Math.max(v,i?mx*0.97:0);vv=Math.max(vv,i?mxv*0.97:0);mx=Math.max(mx,v);mxv=Math.max(mxv,vv); // casi monótona: a más antelación, más pickup
     return{L:LEADS[i],n:s.n,obs:ob,obsv:obv,rn:v,rv:vv,prior:pr}});
   return f;
@@ -71,22 +74,29 @@ function festEffect(VD,vs,h){
 function feOf(sp,v,k){const c=dayClass(k);if(c==='norm')return 1;const e=(sp.fe||{})[v]||{},q=e[c]||(c==='xmas'?e.fest:null);return q?q.f:1}
 holLoad();
 
+// recta robusta venta = fijo + por habitación × habitaciones (los días raros pesan menos)
+function robust(p){let w=p.map(()=>1),a=0,b=0;for(let it=0;it<6;it++){let sw=0,sx=0,sy=0;p.forEach((q,i)=>{sw+=w[i];sx+=w[i]*q[0];sy+=w[i]*q[1]});if(!sw)break;const mx=sx/sw,my=sy/sw;let u=0,z=0;p.forEach((q,i)=>{u+=w[i]*(q[0]-mx)*(q[1]-my);z+=w[i]*(q[0]-mx)*(q[0]-mx)});b=z>0?Math.max(0,u/z):0;a=my-b*mx;const rs=p.map(q=>Math.abs(q[1]-a-b*q[0])),m=(med(rs)||0)*1.5||1;w=rs.map(r=>r<=m?1:m/r)}return[a,b]}
+// venta normal de un venue un día con rn habitaciones (sin aperturas programadas ni festivos)
+function normal(sp,v,w,rn){if(sp.closed[v])return 0;if(sp.line&&sp.line[v])return rn>0?Math.max(0,sp.line[v][0]+sp.line[v][1]*rn):0;const s=sp.S[v]?sp.S[v][w]:0;return s>0?s*rn*(sp.corrV&&sp.corrV[v]!=null?sp.corrV[v]:sp.corr):0}
 function spend(VD){
-  const h=H().days||{},vs=(X().getVenues?X().getVenues():[]).filter(v=>!isBq(v));
+  const h=HD(),vs=(X().getVenues?X().getVenues():[]).filter(v=>!isBq(v));
   const all0=realDays().filter(k=>VD[k]),pool=all0.slice(-28),last=pool[pool.length-1];
   const ratio=(set0,v,dw)=>{const f=set0.filter(q=>!planned(v,q)),set=f.length>=7?f:set0,s=set.filter(q=>dow(q)===dw).map(q=>VD[q][v]/h[q].so),al=set.map(q=>VD[q][v]/h[q].so);return s.length>=3?med(s):med(al)};
   const S={},closed={};
   vs.forEach(v=>{S[v]=[0,1,2,3,4,5,6].map(dw=>ratio(pool,v,dw));const r14=pool.filter(k=>k>addD(last,-14));closed[v]=r14.length>=7&&sum(r14.map(k=>VD[k][v]))<=0});
+  // ¿depende este venue de las habitaciones? Se prueban los dos métodos en los últimos 28 días (cada día con lo sabido hasta la víspera) y gana la recta solo si falla al menos un 15 % menos
+  const line={},meth={};vs.forEach(v=>{if(closed[v])return;const te=all0.slice(-28).filter(k=>!planned(v,k));let er=0,el=0,n=0;te.forEach(k=>{const pr=all0.filter(q=>q<k&&q>=addD(k,-28)&&!planned(v,q));if(pr.length<14)return;const a=VD[k][v],c=robust(pr.map(q=>[h[q].so,VD[q][v]]));er+=Math.abs((ratio(pr,v,dow(k))||0)*h[k].so-a);el+=Math.abs(Math.max(0,c[0]+c[1]*h[k].so)-a);n++});
+    meth[v]={n,er,el,line:n>=14&&el<er*.85};if(meth[v].line)line[v]=robust(pool.filter(q=>!planned(v,q)).map(q=>[h[q].so,VD[q][v]]))});
   // fiabilidad: los últimos 14 días, cada uno previsto con sus habitaciones reales y el gasto de las 4 semanas anteriores
-  const bt=[];all0.slice(-14).forEach(k=>{const pr=all0.filter(q=>q<k&&q>=addD(k,-28));if(pr.length<14)return;let p=0,a=0;const pv={},av={};vs.forEach(v=>{const pp=(ratio(pr,v,dow(k))||0)*h[k].so;pv[v]=pp;av[v]=VD[k][v];p+=pp;a+=VD[k][v]});if(a>0)bt.push({k,p,a,pv,av})});
+  const bt=[];all0.slice(-14).forEach(k=>{const pr=all0.filter(q=>q<k&&q>=addD(k,-28));if(pr.length<14)return;let p=0,a=0;const pv={},av={};vs.forEach(v=>{const pp=line[v]?Math.max(0,line[v][0]+line[v][1]*h[k].so):(ratio(pr,v,dow(k))||0)*h[k].so;pv[v]=pp;av[v]=VD[k][v];p+=pp;a+=VD[k][v]});if(a>0)bt.push({k,p,a,pv,av})});
   const bv={};bt.forEach(b=>{vs.forEach(v=>{if(planned(v,b.k))return;const x=bv[v]=bv[v]||{p:0,a:0};x.p+=b.pv[v]||0;x.a+=b.av[v]||0})});
-  const corrV={};vs.forEach(v=>{const x=bv[v];if(x&&x.a>0&&bt.length>=7){const bi=(x.p-x.a)/x.a;corrV[v]=1/(1+Math.max(-.25,Math.min(.25,bi*bt.length/(bt.length+10))))}});
+  const corrV={};vs.forEach(v=>{const x=bv[v];if(x&&x.a>0&&bt.length>=7&&!line[v]){const bi=(x.p-x.a)/x.a;corrV[v]=1/(1+Math.max(-.25,Math.min(.25,bi*bt.length/(bt.length+10))))}});
   const fe=festEffect(VD,vs,h);
   const mape=bt.length?sum(bt.map(b=>Math.abs(b.p-b.a)/b.a))/bt.length:null,bias=bt.length?(sum(bt.map(b=>b.p))-sum(bt.map(b=>b.a)))/sum(bt.map(b=>b.a)):0;
   const corr=1/(1+Math.max(-.2,Math.min(.2,bias*bt.length/(bt.length+10))));
   // aperturas programadas (dato del F&B): Jara abre cenas desde el 19-dic. Su gasto por habitación se toma de un periodo con cenas abiertas (1-11 oct), no de las últimas semanas sin cenas
   const open=[];OPEN_PLAN.forEach(p=>{const v=vs.find(x=>p.v.test(x));if(!v)return;const ks=Object.keys(VD).filter(k=>k>=p.ref[0]&&k<=p.ref[1]&&h[k]&&h[k].so>0&&VD[k][v]>0),so=sum(ks.map(k=>h[k].so));if(ks.length>=5&&so>0)open.push({v,from:p.from,to:p.to,r:sum(ks.map(k=>VD[k][v]))/so,n:ks.length,ref:p.ref,off:p.off})});
-  return{S,closed,vs,mape,bias,corr,corrV,fe,nbt:bt.length,last,open};
+  return{S,line,meth,closed,vs,mape,bias,corr,corrV,fe,nbt:bt.length,last,open};
 }
 const OPEN_PLAN=[{v:/jara/i,from:'2026-12-19',to:'2026-12-31',ref:['2026-10-01','2026-10-11'],off:['2026-12-24','2026-12-31']}]; // off: noches sin cenas en el venue (Nochebuena y Nochevieja se facturan en Banquetes)
 const planned=(v,k)=>OPEN_PLAN.some(p=>p.v.test(v)&&k>=p.from&&k<=p.to&&p.off.indexOf(k)<0);
@@ -101,7 +111,7 @@ function monthDays(Y,M,fromDay){
   return out;
 }
 function fbDays(days,M,Y){ // gasto por habitación × habitaciones, venue a venue
-  const sp=C.sp;days.forEach(x=>{x.fb=0;sp.vs.forEach(v=>{const s=sp.S[v]?sp.S[v][x.dow]:null;const o=openOf(sp,v,x.k),fe=feOf(sp,v,x.k),cv=sp.corrV&&sp.corrV[v]!=null?sp.corrV[v]:sp.corr,val=o?o.r*x.rn*fe:sp.closed[v]||!(s>0)?0:s*x.rn*cv*fe;x.ven[v]=val;x.fb+=val})});
+  const sp=C.sp;days.forEach(x=>{x.fb=0;sp.vs.forEach(v=>{const o=openOf(sp,v,x.k),fe=feOf(sp,v,x.k),val=o?o.r*x.rn*fe:normal(sp,v,x.dow,x.rn)*fe;x.ven[v]=val;x.fb+=val})});
 }
 function bqDays(days,Y,M,rem,dated){ // banquetes que quedan: en las fechas de eventos si las hay; si no, donde haya grupos
   const v=C.bq;if(!v)return;const fx={};let tf=0;days.forEach(x=>{const a=(dated||{})[x.d]||0;fx[x.k]=a;tf+=a});if(tf>rem){days.forEach(x=>{fx[x.k]*=rem/tf});tf=rem}rem-=tf; // primero, lo que tiene fecha
@@ -119,7 +129,7 @@ const WXC=['lluvia','frío','calor','viento'];
 function wxTags(w,ta){const t=[];if(!w)return t;if(w.pr>=1)t.push('lluvia');if(ta!=null&&w.tx!=null&&w.tx-ta<=-3)t.push('frío');if(ta!=null&&w.tx!=null&&w.tx-ta>=3)t.push('calor');if((w.ws||0)>=25||(w.wg||0)>=45)t.push('viento');return t}
 function trailTx(k,W,F){const a=[];for(let i=1;i<=14;i++){const q=addD(k,-i),w=W[q]||F[q];if(w&&w.tx!=null)a.push(w.tx)}return a.length?sum(a)/a.length:null}
 function wxEffects(VD){ // real ÷ lo normal (mismo día de la semana, 4 semanas antes, por habitación) según el tiempo que hizo
-  const h=H().days||{},W=((H().wx||{}).days)||{},vs=(X().getVenues?X().getVenues():[]).filter(v=>!isBq(v)),E={};
+  const h=HD(),W=((H().wx||{}).days)||{},vs=(X().getVenues?X().getVenues():[]).filter(v=>!isBq(v)),E={};
   const days=realDays().filter(k=>VD[k]&&W[k]);
   vs.concat(['_RN']).forEach(v=>{const res={all:[]};WXC.forEach(c=>{res[c]=[]});
     days.forEach(k=>{const pr=days.filter(q=>q<k&&q>=addD(k,-28)&&dow(q)===dow(k));if(pr.length<3)return;
@@ -138,26 +148,33 @@ function applyWx(days){ // ajusta los venues exteriores de los días con previsi
   return d0;
 }
 
+/* ---------- fiabilidad aprendida: el error de partida se corrige con lo que cada método falló en los meses ya cerrados ---------- */
+// Un mes cerrado cuenta como una medida aunque tenga muchas fotos: las de un mismo mes se parecen entre sí.
+function errOf(met,e,h){
+  h=Math.min(3,h);const p=(ERR[e]||[.2,.2,.2,.2])[h],z=H().fzl||{},L=(z.err||{})[met+'|'+e+'|'+h],ms=new Set((z.hist||[]).filter(q=>Math.min(3,q.h)===h).map(q=>q.m));
+  let n=L&&L[0]>0?Math.max(1,ms.size):0,s=n?L[1]/L[0]:0;if(!n&&h>1){const q=(z.err||{})[met+'|'+e+'|1'];if(q&&q[0]>0){n=.5;s=q[1]/q[0]*1.25}} // sin cierres a ese plazo: el de 1 mes, a media confianza
+  return{m:Math.max(.02,(2*p+n*Math.min(1,s))/(2+n)),n,s,p};
+}
 /* ---------- mezcla ponderada por fiabilidad ---------- */
-function blend(vals,h,floor,keys){
-  let sw=0,s=0;const ws={};(keys||Object.keys(vals)).forEach(e=>{const v=vals[e];if(!(v>0)||!ERR[e])return;const m=ERR[e][Math.min(3,h)];const w=1/(m*m);ws[e]=w;sw+=w;s+=w*v});
-  if(!sw)return null;let mp=0;Object.keys(ws).forEach(e=>{ws[e]/=sw;mp+=ws[e]*ERR[e][Math.min(3,h)]});
+function blend(vals,h,floor,keys,met){
+  const er=e=>errOf(met||'rn',e,h).m;
+  let sw=0,s=0;const ws={};(keys||Object.keys(vals)).forEach(e=>{const v=vals[e];if(!(v>0)||!ERR[e])return;const m=er(e);const w=1/(m*m);ws[e]=w;sw+=w;s+=w*v});
+  if(!sw)return null;let mp=0;Object.keys(ws).forEach(e=>{ws[e]/=sw;mp+=ws[e]*er(e)});
   return{val:Math.max(floor||0,s/sw),ws,mape:Math.max(0.02,mp*0.8)};
 }
 
 /* ---------- ritmo: qué parte del objetivo del mes «toca» llevar el día ld ---------- */
-function ensure(key){const h=H(),x=X(),ck=key+'|'+((h.pu||{}).asof||'')+'|'+Object.keys(h.days||{}).length+'|'+((h.wx||{}).upd||'');if(!C||C.t!==ck){const VD=venDaily();C={t:ck,VD,curve:curve(),cap:cap(),sp:spend(VD),we:wxEffects(VD),wf:wxFc(),bq:(x.getVenues?x.getVenues():[]).find(isBq)}}}
+function ensure(key){const h=H(),x=X(),ck=key+'|'+((h.pu||{}).asof||'')+'|'+Object.keys(HD()).length+'|'+((h.wx||{}).upd||'');if(!C||C.t!==ck){const VD=venDaily();C={t:ck,VD,curve:curve(),cap:cap(),sp:spend(VD),we:wxEffects(VD),wf:wxFc(),bq:(x.getVenues?x.getVenues():[]).find(isBq)}}}
 // Peso de cada día = habitaciones × gasto por habitación del venue (festivos y aperturas programadas incluidos);
 // días vividos con las habitaciones reales, días que faltan con las previstas. Banquetes: por fechas de eventos (o grupos).
 // Devuelve {venue: fracción 0-1}; sin datos para un venue no lo incluye y la app sigue con el reparto lineal.
 function pace(Y,M,ld){
-  const h=H().days||{},x=X();if(!x.getVenues||!x.PU_I||!(ld>0)||ld>=dim(Y,M)||!Object.keys(h).length)return null;
-  const annual=(D().annualDaily||[]).filter(r=>+r.Mes===M&&+r['Día']<=ld);
-  ensure('pace|'+annual.length+'|'+ld);
+  const h=HD(),x=X();if(!x.getVenues||!x.PU_I||!(ld>0)||ld>=dim(Y,M)||!Object.keys(h).length)return null;
+  ensure('pace|'+Y+'|'+M+'|'+ld);
   const sp=C.sp,rest=monthDays(Y,M,ld+1);fbDays(rest,M,Y);
   const rnAvg=med(Object.keys(h).filter(k=>h[k].so>0&&!h[k].est).sort().slice(-28).map(k=>h[k].so))||0,out={};
-  sp.vs.forEach(v=>{let a=0;for(let d=1;d<=ld;d++){const k=kk(Y,M,d),so=h[k]&&h[k].so>0?h[k].so:rnAvg,s=sp.S[v]?sp.S[v][dow(k)]:0,o=openOf(sp,v,k),cv=sp.corrV&&sp.corrV[v]!=null?sp.corrV[v]:sp.corr,fe=feOf(sp,v,k);
-      a+=o?o.r*so*fe:sp.closed[v]||!(s>0)?0:s*so*cv*fe}
+  sp.vs.forEach(v=>{let a=0;for(let d=1;d<=ld;d++){const k=kk(Y,M,d),so=h[k]&&h[k].so>0?h[k].so:rnAvg,o=openOf(sp,v,k),fe=feOf(sp,v,k);
+      a+=o?o.r*so*fe:normal(sp,v,dow(k),so)*fe}
     const b=sum(rest.map(d=>d.ven[v]||0));if(a+b>0)out[v]=a/(a+b)});
   const bq=C.bq,E=(H().ref||{}).ev;
   if(bq){const W={},mk=Y+'-'+pad(M);if(E&&E.rows)E.rows.forEach(r=>{if(r[2].slice(0,7)===mk)W[r[2]]=(W[r[2]]||0)+(r[4]||10)*({D:1,T:.5,P:.2}[r[5]]||0)});
@@ -183,8 +200,8 @@ function month(r,ctx){
     if(r.rv){r.rv.val=r.RV;r.rv.mape=Math.max(.01,share*.15);r.rv.ws={c:1};r.rv.vals=Object.assign({},r.rv.vals,{c:r.RV})}
   }else{
     const S=r.S||{},fl=S.otbRn>0?S.otbRn:0,fv=S.otbRv>0?S.otbRv:0;
-    const vn=Object.assign({},r.rn.vals);if(cRn>0)vn.c=cRn;const b=blend(vn,r.h,fl);if(b){r.RN=b.val;r.rn.val=b.val;r.rn.ws=b.ws;r.rn.mape=b.mape;r.rn.vals=vn}
-    if(r.rv){const vv=Object.assign({},r.rv.vals);if(cRv>0)vv.c=cRv;const b2=blend(vv,r.h,fv);if(b2){r.RV=b2.val;r.rv.val=b2.val;r.rv.ws=b2.ws;r.rv.mape=b2.mape;r.rv.vals=vv}}
+    const vn=Object.assign({},r.rn.vals);if(cRn>0)vn.c=cRn;const b=blend(vn,r.h,fl,null,'rn');if(b){r.RN=b.val;r.rn.val=b.val;r.rn.ws=b.ws;r.rn.mape=b.mape;r.rn.vals=vn}
+    if(r.rv){const vv=Object.assign({},r.rv.vals);if(cRv>0)vv.c=cRv;const b2=blend(vv,r.h,fv,null,'rv');if(b2){r.RV=b2.val;r.rv.val=b2.val;r.rv.ws=b2.ws;r.rv.mape=b2.mape;r.rv.vals=vv}}
     // reparto diario coherente con el total del mes
     const fr=cRn>0?r.RN/cRn:1,fv2=cRv>0&&r.RV?r.RV/cRv:1;days.forEach(d=>{d.rn*=fr;d.rv*=fv2;Object.keys(d.ven).forEach(v=>{d.ven[v]*=fr});d.fb*=fr});
     // ningún día por encima de la capacidad: el exceso se reparte entre los días con hueco
@@ -207,7 +224,7 @@ function month(r,ctx){
       if(ihg0||(C.sp.closed[v]&&r.h===1&&!(vals.f>0))){val=0;why=ihg0?'cerrado según el forecast IHG':'cerrado';days.forEach(d=>{d.fb-=d.ven[v]||0;d.ven[v]=0})}
       else{
         const rr=vals.r>0&&old.RN>0?vals.r*r.RN/old.RN:vals.r;const vv={f:vals.f,r:rr,b:vals.b,g:bq?vals.g:undefined,u:undefined};
-        const b=blend(vv,r.h,0,['f','r','b','g']);val=b?b.val:(o.val||0);
+        const b=blend(vv,r.h,0,bq?(vals.g>0||vals.f>0?['f','g','b']:['b']):['f','r','b'],'ven'); // banquetes: grupos, eventos y forecast oficial; nunca por habitaciónval=b?b.val:(o.val||0);
         if(bq){days.forEach(d=>{d.fb-=d.ven[v]||0;d.ven[v]=0});bqDays(days,Y,M,val)}
         else{const t=sum(days.map(d=>d.ven[v]||0)),k=t>0?val/t:0;days.forEach(d=>{const n=(d.ven[v]||0)*k;d.fb+=n-(d.ven[v]||0);d.ven[v]=n})}
       }
@@ -227,7 +244,7 @@ function month(r,ctx){
 
 /* ---------- medición: lo previsto cada día frente a lo que pasó ---------- */
 function score(){
-  const z=(H().fzl||{}).snaps||{},h=H().days||{},B={};const bk=L=>L<=3?'1–3 días':L<=7?'4–7 días':L<=14?'8–14 días':L<=31?'15–31 días':'+31 días';
+  const z=(H().fzl||{}).snaps||{},h=HD(),B={};const bk=L=>L<=3?'1–3 días':L<=7?'4–7 días':L<=14?'8–14 días':L<=31?'15–31 días':'+31 días';
   Object.keys(z).forEach(sd=>{const S=z[sd];Object.keys(S).forEach(mk=>{const s=S[mk];if(!s.dd||!s.a)return;s.dd.forEach(q=>{const k=mk.slice(0,4)+'-'+q[0],a=h[k];if(!a||a.est||!(a.so>0)||k<=s.a)return;
     const L=dn(k)-dn(s.a),b=B[bk(L)]=B[bk(L)]||{n:0,rn:0,rnb:0,fb:0,fbb:0,fbn:0};b.n++;b.rn+=Math.abs(q[1]-a.so)/a.so;b.rnb+=(q[1]-a.so)/a.so;if(a.fb>0&&q[3]>0){b.fbn++;b.fb+=Math.abs(q[3]-a.fb)/a.fb;b.fbb+=(q[3]-a.fb)/a.fb}})})});
   return B;
@@ -244,7 +261,7 @@ function html(run){
   if(!C)return'';const cv=C.curve,sp=C.sp,R=run.res,cur=R.find(r=>r.h===0),z=(H().fzl||{}).snaps||{},S=score();
   const rows=cv.filter(c=>c.L<=60).map(c=>`<tr><td class="vn">${c.L===0?'Mismo día':c.L+' días'}</td><td>${c.n}</td><td>${c.obs!=null?'×'+hn(c.obs,2):'—'}</td><td><b>×${hn(c.rn,2)}</b></td></tr>`).join('');
   const sc=Object.keys(S).map(k=>{const b=S[k];return`<tr><td class="vn">${k}</td><td>${b.n}</td><td>${hn(b.rn/b.n*100,1)}%</td><td>${pc(b.rnb/b.n)}</td><td>${b.fbn?hn(b.fb/b.fbn*100,1)+'%':'—'}</td><td>${b.fbn?pc(b.fbb/b.fbn):'—'}</td></tr>`}).join('');
-  let trk='';if(cur){const mk=cur.Y+'-'+pad(cur.M),F=(H().ref||{}).forecast26,ihg=F&&cur.Y===2026?{rv:F.rooms[cur.M-1],fb:F.fb[cur.M-1]}:null;
+  let trk='';if(cur){const mk=cur.Y+'-'+pad(cur.M),F=(H().ref||{}).forecast26,ihg=F&&F.total&&F.total[cur.M-1]>0?{rv:F.rooms[cur.M-1],fb:F.fb[cur.M-1]}:null;
     trk=Object.keys(z).sort().filter(d=>z[d][mk]&&z[d][mk].bl).map(d=>{const b=z[d][mk].bl;return`<tr><td class="vn">${d.slice(8)}/${d.slice(5,7)}</td><td>${hn(b.rn)}</td><td>${hn(b.rv)}</td><td>${hn(b.fb)}</td><td>${pc(b.rv/cur.RV-1)}</td></tr>`}).join('')
       +`<tr class="tot"><td class="vn">Hoy</td><td>${hn(cur.RN)}</td><td>${hn(cur.RV)}</td><td>${hn(cur.fb?cur.fb.val:0)}</td><td></td></tr>`+(ihg?`<tr><td class="vn">Forecast IHG</td><td>—</td><td>${hn(ihg.rv)}</td><td>${hn(ihg.fb)}</td><td>${pc(ihg.rv/cur.RV-1)}</td></tr>`:'')}
   const nPace=sum(cv.map(c=>c.n));
@@ -252,7 +269,7 @@ function html(run){
   const fcell=q=>q?`${pc(q.f-1)} <small>(${q.n} días${Math.abs(q.raw-q.f)>.005?'; medido '+pc(q.raw-1):''})</small>`:'—';
   const fsr=fv.map(v=>`<tr><td class="vn">${v}</td><td>${fcell(fE[v].fest)}</td><td>${fcell(fE[v].xmas)}</td></tr>`).join('');
   const svr=svk.map(v=>{const o=SV[v];return`<tr><td class="vn">${v}</td><td>${o.n}</td><td>${o.a>0?hn(o.e/o.a*100,1)+'%':'—'}</td><td>${o.a>0?pc((o.p-o.a)/o.a):'—'}</td><td>${sp.corrV&&sp.corrV[v]!=null?'×'+hn(sp.corrV[v],2):'—'}</td></tr>`}).join('');
-  const fsb=`<div><b>Festivos y vacaciones</b><p class="hnote">Calendario de España y Andalucía (festivos, puentes, Semana Santa y 23-dic a 6-ene, traídos de la web con respaldo propio). El efecto se mide en tus datos de 2026: gasto por habitación ocupada ese día ÷ el normal del mismo día de la semana. Se aplica a los días que quedan del mismo tipo; con pocos días medidos se encoge hacia 1. Navidad se estima con el 1-6 de enero porque no hay detalle diario de diciembre del año pasado.</p>${fsr?`<div class="fscroll"><table class="ftab htab"><thead><tr><th>Venue</th><th>Festivo o puente</th><th>Navidad (23-dic a 6-ene)</th></tr></thead><tbody>${fsr}</tbody></table></div>`:'<p class="hnote">Aún no hay días festivos medidos con detalle por venue.</p>'}${svr?`<div class="fscroll" style="margin-top:8px"><table class="ftab htab"><thead><tr><th>Venue</th><th>Días medidos</th><th>Error</th><th>Sesgo</th><th>Corrección aplicada</th></tr></thead><tbody>${svr}</tbody></table></div><p class="hnote">Previsto (foto de cada día) frente a facturado, por venue. La corrección sale de los últimos 14 días, venue a venue.</p>`:'<p class="hnote">El seguimiento por venue empieza a acumularse desde hoy: cada día se guarda lo previsto por venue y se compara con lo que facture.</p>'}</div>`;
+  const fsb=`<div><b>Festivos y vacaciones</b><p class="hnote">Calendario de España y Andalucía (festivos, puentes, Semana Santa y 23-dic a 6-ene, traídos de la web con respaldo propio). El efecto se mide en tus datos: gasto por habitación ocupada ese día ÷ el normal del mismo día de la semana. Se aplica a los días que quedan del mismo tipo; con pocos días medidos se encoge hacia 1.</p>${fsr?`<div class="fscroll"><table class="ftab htab"><thead><tr><th>Venue</th><th>Festivo o puente</th><th>Navidad (23-dic a 6-ene)</th></tr></thead><tbody>${fsr}</tbody></table></div>`:'<p class="hnote">Aún no hay días festivos medidos con detalle por venue.</p>'}${svr?`<div class="fscroll" style="margin-top:8px"><table class="ftab htab"><thead><tr><th>Venue</th><th>Días medidos</th><th>Error</th><th>Sesgo</th><th>Corrección aplicada</th></tr></thead><tbody>${svr}</tbody></table></div><p class="hnote">Previsto (foto de cada día) frente a facturado, por venue. La corrección sale de los últimos 14 días, venue a venue.</p>`:'<p class="hnote">El seguimiento por venue empieza a acumularse desde hoy: cada día se guarda lo previsto por venue y se compara con lo que facture.</p>'}</div>`;
   const ef=q=>q?`${q.use?'<b>':''}${pc(q.raw)}${q.use?'</b>':''} <small>(${q.n})</small>`:'—';
   const wr=Object.keys(C.we).map(v=>{const e=C.we[v];return`<tr><td class="vn">${v==='_RN'?'Habitaciones':v}</td><td>${v==='_RN'?'—':e.out?'Exterior':'Interior'}</td>${WXC.map(c=>`<td>${ef(e[c])}</td>`).join('')}</tr>`}).join('');
   const fd=[];R.slice(0,2).forEach(r=>(r.d3||[]).forEach(d=>{if(d.wxd)fd.push(d)}));
@@ -269,5 +286,5 @@ function html(run){
   ${trk?`<div><b>Cierre del mes en curso, publicación a publicación</b><div class="fscroll"><table class="ftab htab"><thead><tr><th>Foto</th><th>Hab.</th><th>Room rev.</th><th>F&amp;B</th><th>vs hoy</th></tr></thead><tbody>${trk}</tbody></table></div></div>`:''}
   </div></div>`;
 }
-root.FZ3={month,pace,html,score,curve:()=>C&&C.curve,info:()=>C,NAME,ERR,v:3};
+root.FZ3={month,pace,html,score,errOf,scoreVen,curve:()=>C&&C.curve,info:()=>C,NAME,ERR,v:4};
 })(typeof window!=='undefined'?window:globalThis);

@@ -130,6 +130,7 @@ function enhance(host){
   const cards=$$('.card,.hCard,.textPanel,.formPanel,.dataPanel,.pc,.c',host).filter(c=>!c.parentElement.closest('.card,.hCard,.pc'));cards.forEach(c=>fold(v,c));
   $$('table',host).forEach(table);$$('.hstrip .hv,.kpiRow .kpiVal',host).forEach((e,i)=>{if(e.dataset.v||e.children.length)return;e.dataset.k=v+i;e.dataset.v=e.textContent;count(e)});
   if(v==='dash'&&X().trend&&!$('.chartBox .v-ch',host))X().trend();
+  if(innerWidth<=900)$$('.insDay .ev',host).forEach(e=>{e.textContent=e.textContent.replace(' pax','')});
   paint(host);nav(v,host,cards);if(y)S.scrollTop=y;
   if(!seenV.has(v)&&!RED&&root.IntersectionObserver){seenV.add(v);const io=new IntersectionObserver(a=>a.forEach(q=>{if(q.isIntersecting){q.target.classList.add('v-in');io.unobserve(q.target)}}),{rootMargin:'0px 0px -6% 0px'});cards.forEach(c=>{if(c.getBoundingClientRect().top>innerHeight){c.classList.add('v-re');io.observe(c)}})}
 }

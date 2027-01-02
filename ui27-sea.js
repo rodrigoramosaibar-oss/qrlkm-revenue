@@ -21,7 +21,7 @@ float far=1.-smoothstep(46.,112.,-w.z);float al=mix(a,.96,clamp(f*1.1+smoothstep
 function Sea(canvas,opt){
   const T=THREE,r=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
   r.outputColorSpace=T.SRGBColorSpace;r.toneMapping=T.NoToneMapping;
-  const sc=new T.Scene(),cam=new T.PerspectiveCamera(24,2,.1,220),grp=new T.Group();sc.add(grp);
+  const sc=new T.Scene(),cam=new T.PerspectiveCamera(24,2,.5,900),grp=new T.Group();sc.add(grp);
   const key=new T.DirectionalLight('#ffe2b8',1.25);key.position.set(9,14,-10);const fill=new T.DirectionalLight('#e6f8ff',.95);fill.position.set(-8,10,16);sc.add(key,fill,new T.AmbientLight('#ffffff',.3));
   const U={t:{value:0},a:{value:.5},sx:{value:13},deep:{value:hex('#053a47')},shal:{value:hex('#2f93a0')},sun:{value:hex('#ffd79a')},cam:{value:new T.Vector3()}};
   const water=new T.Mesh(new T.PlaneGeometry(260,170),new T.ShaderMaterial({uniforms:U,vertexShader:WV,fragmentShader:WF,transparent:true,depthWrite:false}));water.rotation.x=-Math.PI/2;water.position.z=-34;sc.add(water);water.renderOrder=5;

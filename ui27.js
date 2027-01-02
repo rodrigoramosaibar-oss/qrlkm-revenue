@@ -196,5 +196,7 @@ doc.addEventListener('keydown',e=>{if(!on||!st.M||!st.host||!$('.u27',st.host)||
 doc.addEventListener('visibilitychange',()=>{if(!doc.hidden&&st.sea)st.sea.wake()});
 let rz;root.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(on&&st.M&&st.host&&$('.u27',st.host)&&st.host.offsetParent){charts(false);lay()}},140)});
 if(on)boot();
+/* acceso a la prueba: de momento, solo para el propietario */
+(function w(n){const X=root.__GX,t=$('.sbTools');if(X&&t){if(X.IS_OWNER&&!$('#ui27Sw')){const b=doc.createElement('button');b.id='ui27Sw';b.className='sbBtn';b.textContent=on?'Volver al diseño clásico':'Probar diseño 2027';b.onclick=()=>{try{on?localStorage.removeItem(KEY):localStorage.setItem(KEY,'1')}catch(e){}location.href=location.pathname+(on?'?ui=0':'?ui=27')};t.appendChild(b)}}else if(n<400)setTimeout(()=>w(n+1),500)})(0);
 root.UI27={on,render,applyTheme,setTheme,SER,get theme(){return th},_st:st};
 })(window);

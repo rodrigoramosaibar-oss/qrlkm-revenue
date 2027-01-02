@@ -118,18 +118,19 @@ function fold(v,card){const hd=$('.cardHead',card)||$('.hCardT',card),h=hd&&($('
 function nav(v,host,cards){let n=$('.v-nav',host);if(n)n.remove();const ls=cards.filter(c=>c.offsetParent&&!c.classList.contains('v-off'));if(ls.length<5)return;n=doc.createElement('nav');n.className='v-nav g';n.setAttribute('aria-label','Secciones');const name=c=>{const h=$('.cardHead h2,.hCardT',c);if(!h)return'';let t=h.textContent.trim().replace(/^Rooms · /,'').split(' · ')[0];return t&&cap(t)};
   const seen={};n.innerHTML=ls.map((c,i)=>{let t=name(c);if(!t)return'';if(seen[t])t+=' ('+(++seen[t])+')';else seen[t]=1;return `<button data-i="${i}">${esc(t)}</button>`}).join('');const hero=$('.v-hero',host),w=$('.hwrap',host);if(hero)hero.after(n);else{const a=w&&($('.hstrip',w)||$('.hTop',w));if(a&&a.parentNode===w)a.after(n);else if(w)w.prepend(n);else host.prepend(n)}
   const hl=i=>$$('button',n).forEach(b=>{const on=+b.dataset.i===i;if(on&&!b.classList.contains('on')){n.scrollTo({left:b.offsetLeft-n.clientWidth/2+b.offsetWidth/2,behavior:'smooth'})}b.classList.toggle('on',on)});
-  n.onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=ls[+b.dataset.i];if(c.classList.contains('v-shut'))$('.v-fold',c).click();host.scrollTo({top:c.getBoundingClientRect().top-host.getBoundingClientRect().top+host.scrollTop-74,behavior:RED?'auto':'smooth'})};
-  let tk=0;host.onscroll=()=>{if(tk)return;tk=requestAnimationFrame(()=>{tk=0;const y=host.getBoundingClientRect().top+120;let k=-1;ls.forEach((c,i)=>{if(c.getBoundingClientRect().top<=y)k=i});hl(k)})}}
+  n.onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=ls[+b.dataset.i],S=scr(host);if(c.classList.contains('v-shut'))$('.v-fold',c).click();S.scrollTo({top:c.getBoundingClientRect().top-S.getBoundingClientRect().top+S.scrollTop-74,behavior:RED?'auto':'smooth'})};
+  let tk=0;host.onscroll=$('.main').onscroll=()=>{if(tk)return;tk=requestAnimationFrame(()=>{tk=0;const y=scr(host).getBoundingClientRect().top+120;let k=-1;ls.forEach((c,i)=>{if(c.getBoundingClientRect().top<=y)k=i});hl(k)})}}
 function paint(r){$$('[data-v27]',r).forEach(e=>{if(e.offsetWidth&&!e.closest('.v-off'))draw(e)})}
-const seenV=new Set();
+const scr=h=>innerWidth<=900?$('.main'):h; // en el móvil se desplaza toda la pantalla, no solo el contenido
+const seenV=new Set();let lastV='';
 function enhance(host){
   const v=host.id;if(!host.classList.contains('active')||!host.children.length)return;
-  const y=host.scrollTop;if(v==='rsv'){const w=$('#insRsvW',host),h=$('.hwrap',host);if(w&&h&&h.firstChild!==w)h.prepend(w)}
+  const S=scr(host),y=v===lastV?S.scrollTop:0;lastV=v;if(S!==host&&!y)S.scrollTop=0;if(v==='rsv'){const w=$('#insRsvW',host),h=$('.hwrap',host);if(w&&h&&h.firstChild!==w)h.prepend(w)}
   try{if(v==='fz'&&$('.hcard',host))heroFz(host);if(v==='rooms'&&$('.hstrip',host))heroRooms(host);if(v==='rsv')heroRsv(host)}catch(e){console.warn('vista',v,e)}
   const cards=$$('.card,.hCard,.textPanel,.formPanel,.dataPanel,.pc,.c',host).filter(c=>!c.parentElement.closest('.card,.hCard,.pc'));cards.forEach(c=>fold(v,c));
   $$('table',host).forEach(table);$$('.hstrip .hv,.kpiRow .kpiVal',host).forEach((e,i)=>{if(e.dataset.v||e.children.length)return;e.dataset.k=v+i;e.dataset.v=e.textContent;count(e)});
   if(v==='dash'&&X().trend&&!$('.chartBox .v-ch',host))X().trend();
-  paint(host);nav(v,host,cards);if(y)host.scrollTop=y;
+  paint(host);nav(v,host,cards);if(y)S.scrollTop=y;
   if(!seenV.has(v)&&!RED&&root.IntersectionObserver){seenV.add(v);const io=new IntersectionObserver(a=>a.forEach(q=>{if(q.isIntersecting){q.target.classList.add('v-in');io.unobserve(q.target)}}),{rootMargin:'0px 0px -6% 0px'});cards.forEach(c=>{if(c.getBoundingClientRect().top>innerHeight){c.classList.add('v-re');io.observe(c)}})}
 }
 const pend=new Map();function later(h){if(pend.has(h))return;pend.set(h,1);setTimeout(()=>{pend.delete(h);obs.disconnect();try{enhance(h)}catch(e){console.warn('ui27 vistas',e)}watch()},30)}
